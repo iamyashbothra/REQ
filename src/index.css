@@ -1,0 +1,598 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:ital,opsz,wght,SOFT@0,9..144,500,20;0,9..144,600,20;1,9..144,500,20&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-mono: "IBM Plex Mono", monospace;
+  --font-jp: "Noto Serif JP", serif;
+
+  /* Base palette — overridden by dark mode & belt tint below */
+  --color-paper:    #f6f0e4;
+  --color-sheet:    #fdf8ee;
+  --color-ink:      #232823;
+  --color-muted:    #56554b;
+  --color-rule:     #d2c5af;
+  --color-vermilion:#a03224;
+  --color-deep-red: #7c2218;
+
+  /* Semantic surface tokens that map to the above */
+  --color-surface-lo:  #efe6d5;   /* e.g. section backgrounds */
+  --color-surface-mid: #f0e6d3;   /* e.g. code headers */
+  --color-surface-hi:  #e8dfcd;   /* e.g. progress track */
+
+  --animate-enter: enter 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Dark mode
+   Adding class="dark" to <html> flips every semantic token at once.
+   Body background, text, borders, surfaces — all co-ordinated.
+   Landing page renders before Dojo mounts so it never sees .dark.
+───────────────────────────────────────────────────────────────────────── */
+html.dark {
+  --color-paper:     #18181600;   /* transparent — real bg comes from body gradient */
+  --color-sheet:     #232320;
+  --color-ink:       #e8e3d8;
+  --color-muted:     #8a8780;
+  --color-rule:      #313028;
+  --color-vermilion: #c8402f;
+  --color-deep-red:  #a33025;
+  --color-surface-lo:  #2a2927;
+  --color-surface-mid: #2f2e2b;
+  --color-surface-hi:  #282724;
+}
+
+/* Dark body background — smooth dark-paper gradient so there is no jarring
+   flat black slab. */
+html.dark body {
+  background: linear-gradient(
+    160deg,
+    #1f1e1b 0%,
+    #1c1b18 40%,
+    #1a1917 100%
+  );
+  color: var(--color-ink);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Belt ambient glow — curriculum page only
+   .curriculum-tinted class sits on the Training <main>.
+   Each belt rank adds a soft radial glow + top-gradient that blends into
+   the page background, so there is no hard colour boundary anywhere.
+   Dark mode + belt: the glow is applied on top of the dark gradient.
+───────────────────────────────────────────────────────────────────────── */
+
+/* White belt (rank 0) — no tint, default warm parchment */
+html[data-belt="0"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 100% 55% at 60% -5%, rgba(246,240,228,.72) 0%, transparent 65%),
+    transparent;
+}
+
+/* Ochre belt (rank 1) — warm golden amber */
+html[data-belt="1"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 110% 60% at 65% -8%, rgba(230,185,80,.18) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(253,245,224,.85) 0%, transparent 38%);
+}
+html.dark[data-belt="1"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 110% 60% at 65% -8%, rgba(200,154,48,.14) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(50,42,18,.7) 0%, transparent 40%);
+}
+
+/* Pine belt (rank 2) — cool forest green */
+html[data-belt="2"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 110% 60% at 60% -8%, rgba(80,145,110,.15) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(237,243,239,.88) 0%, transparent 38%);
+}
+html.dark[data-belt="2"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 110% 60% at 60% -8%, rgba(61,95,83,.22) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(18,32,26,.8) 0%, transparent 40%);
+}
+
+/* Indigo belt (rank 3) — deep blue */
+html[data-belt="3"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 110% 60% at 55% -8%, rgba(80,100,180,.14) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(236,238,245,.88) 0%, transparent 38%);
+}
+html.dark[data-belt="3"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 110% 60% at 55% -8%, rgba(45,64,104,.24) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(16,20,38,.8) 0%, transparent 40%);
+}
+
+/* Crimson belt (rank 4) — deep rose */
+html[data-belt="4"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 110% 60% at 60% -8%, rgba(180,60,55,.12) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(247,236,234,.9) 0%, transparent 38%);
+}
+html.dark[data-belt="4"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 110% 60% at 60% -8%, rgba(139,30,18,.22) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(36,14,12,.8) 0%, transparent 40%);
+}
+
+/* Black belt (rank 5) — rich charcoal with subtle indigo glow */
+html[data-belt="5"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 100% 55% at 58% -5%, rgba(80,80,120,.16) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(42,42,50,.9) 0%, transparent 42%);
+}
+html.dark[data-belt="5"] .curriculum-tinted {
+  background:
+    radial-gradient(ellipse 100% 55% at 58% -5%, rgba(100,100,160,.2) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(22,22,30,.95) 0%, transparent 42%);
+}
+
+/* Stage accordion rows — fade the belt colour into each stage row on hover
+   so the stage blocks feel part of the same cohesive surface. */
+html[data-belt="1"] .stage-row-tint  { background: rgba(230,185,80,.04); }
+html[data-belt="2"] .stage-row-tint  { background: rgba(61,95,83,.05); }
+html[data-belt="3"] .stage-row-tint  { background: rgba(45,64,104,.05); }
+html[data-belt="4"] .stage-row-tint  { background: rgba(139,30,18,.04); }
+html[data-belt="5"] .stage-row-tint  { background: rgba(80,80,120,.06); }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Auth screen
+───────────────────────────────────────────────────────────────────────── */
+
+.auth-screen {
+  background:
+    radial-gradient(
+      640px circle at var(--pointer-x, 50%) var(--pointer-y, 45%),
+      rgba(192, 105, 61, 0.11),
+      transparent 65%
+    ),
+    linear-gradient(145deg, #f8f2e7 0%, #f4ede0 55%, #ede5d4 100%);
+}
+
+/* Dark variant */
+.auth-screen.auth-dark {
+  background:
+    radial-gradient(
+      640px circle at var(--pointer-x, 50%) var(--pointer-y, 45%),
+      rgba(200, 120, 60, 0.09),
+      transparent 65%
+    ),
+    linear-gradient(145deg, #1a1917 0%, #18171500 55%, #161512 100%);
+}
+.auth-screen.auth-dark { color: #e8e3d8; }
+
+/* Form card */
+.auth-card {
+  border-color: rgba(210, 197, 175, 0.7);
+  background: rgba(253, 248, 238, 0.88);
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.6) inset,
+    0 20px 60px -24px rgba(54, 39, 23, 0.26);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.auth-screen.auth-dark .auth-card {
+  border-color: rgba(60, 55, 45, 0.9);
+  background: rgba(28, 27, 24, 0.86);
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.05) inset,
+    0 20px 60px -24px rgba(0,0,0,0.5);
+}
+
+/* Inputs */
+.auth-input {
+  background: rgba(246, 240, 228, 0.7);
+  border-color: #d2c5af;
+  color: #232823;
+}
+.auth-input:focus {
+  border-color: #a03224;
+  background: rgba(253, 248, 238, 0.95);
+  box-shadow: 0 0 0 3px rgba(160, 50, 36, 0.12);
+}
+.auth-screen.auth-dark .auth-input {
+  background: rgba(32, 30, 27, 0.8);
+  border-color: #3a3730;
+  color: #e8e3d8;
+}
+.auth-screen.auth-dark .auth-input::placeholder { color: rgba(145, 140, 130, 0.5); }
+.auth-screen.auth-dark .auth-input:focus {
+  border-color: #c8402f;
+  background: rgba(38, 36, 32, 0.95);
+  box-shadow: 0 0 0 3px rgba(200, 64, 47, 0.14);
+}
+
+/* Text colour fixes in dark */
+.auth-screen.auth-dark h1,
+.auth-screen.auth-dark .text-ink  { color: #e8e3d8; }
+.auth-screen.auth-dark .text-muted { color: #8a8780; }
+.auth-screen.auth-dark .text-vermilion { color: #c8402f; }
+
+/* Tab switcher inner bg in dark */
+.auth-screen.auth-dark [role="tablist"] {
+  background: rgba(42, 40, 36, 0.8) !important;
+}
+.auth-screen.auth-dark [role="tab"][aria-selected="true"] {
+  background: #e8e3d8;
+  color: #1a1917;
+}
+.auth-screen.auth-dark [role="tab"][aria-selected="false"] {
+  color: #8a8780;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Hide system cursor everywhere on the auth screen — the portal ring replaces it */
+  .auth-screen,
+  .auth-screen * {
+    cursor: none !important;
+  }
+}
+
+.auth-intro {
+  background:
+    radial-gradient(ellipse at 82% 18%, rgba(244, 179, 112, 0.42), transparent 34%),
+    radial-gradient(ellipse at 15% 92%, rgba(109, 133, 98, 0.5), transparent 42%),
+    linear-gradient(145deg, #293d35 0%, #26332c 52%, #4b3026 100%);
+  box-shadow: 0 30px 80px -48px rgba(39, 44, 35, 0.58);
+}
+
+.auth-orbit {
+  position: absolute;
+  top: 13%;
+  right: -14%;
+  width: min(74%, 440px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 244, 223, 0.18);
+  border-radius: 48% 52% 62% 38% / 46% 42% 58% 54%;
+  background:
+    radial-gradient(ellipse at 32% 28%, rgba(255, 226, 187, 0.5), transparent 10%),
+    radial-gradient(ellipse at 40% 36%, rgba(224, 122, 76, 0.52), transparent 27%),
+    radial-gradient(ellipse at 64% 66%, rgba(94, 126, 91, 0.55), transparent 40%);
+  filter: blur(1px);
+  opacity: 0.8;
+  animation: authDrift 13s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.dojo-webgl {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.dojo-home-hero {
+  background:
+    radial-gradient(ellipse 34rem 28rem at 79% 45%, rgba(181, 77, 49, 0.1), transparent 72%),
+    linear-gradient(rgba(137, 111, 78, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(137, 111, 78, 0.055) 1px, transparent 1px);
+  background-size: auto, 48px 48px, 48px 48px;
+  background-position: center, center, center;
+}
+
+.dojo-art-plate {
+  box-shadow:
+    0 34px 75px -48px rgba(35, 40, 35, 0.58),
+    0 9px 24px -20px rgba(35, 40, 35, 0.46);
+}
+
+.dojo-art-window > svg {
+  transition: transform 800ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.dojo-art-window:hover > svg {
+  transform: scale(1.035);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dojo-art-window > svg {
+    transition: none;
+  }
+
+  .dojo-art-window:hover > svg {
+    transform: none;
+  }
+
+  .scroll-reveal,
+  .scroll-reveal.is-visible {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+.scroll-reveal {
+  opacity: 0;
+  transform: translate3d(0, 24px, 0) scale(0.99);
+  transition:
+    opacity 650ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 650ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.dojo-tilt-card {
+  transform-style: preserve-3d;
+  transition:
+    opacity 650ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 320ms ease;
+}
+
+.dojo-tilt-card.is-visible:hover {
+  transform: perspective(900px) rotateX(1deg) rotateY(-2deg) translateY(-5px);
+  box-shadow: 0 22px 40px -28px rgba(35, 40, 35, 0.42);
+  transition-delay: 0s;
+}
+
+.journey-graph {
+  display: grid;
+  min-height: 220px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: clamp(0.35rem, 2vw, 1.25rem);
+  padding: 28px 8px 0;
+  perspective: 900px;
+}
+
+.journey-graph__column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.journey-graph__bar {
+  position: relative;
+  width: clamp(16px, 4vw, 42px);
+  transform: rotateY(-18deg);
+  transform-style: preserve-3d;
+  box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.7);
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.journey-graph__bar::before,
+.journey-graph__bar::after {
+  position: absolute;
+  content: "";
+  background: inherit;
+}
+
+.journey-graph__bar::before {
+  top: 4px;
+  right: -9px;
+  width: 9px;
+  height: 100%;
+  filter: brightness(0.72);
+  transform: skewY(-34deg);
+  transform-origin: left;
+}
+
+.journey-graph__bar::after {
+  top: -8px;
+  left: 4px;
+  width: 100%;
+  height: 8px;
+  filter: brightness(1.25);
+  transform: skewX(-46deg);
+  transform-origin: bottom;
+}
+
+.journey-graph__bar span {
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  color: var(--color-sheet);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  transform: translateX(-50%);
+}
+
+.journey-graph__label {
+  max-width: 100%;
+  color: rgba(253, 248, 238, 0.75);
+  font-size: clamp(0.52rem, 1vw, 0.7rem);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.reading-sentence {
+  display: block;
+}
+
+.reading-sentence + .reading-sentence {
+  margin-top: 0.75rem;
+}
+
+.reading-prose-card {
+  border: 1px solid var(--color-rule);
+  border-radius: 1rem;
+  background: var(--color-sheet);
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  box-shadow: 0 12px 32px -28px rgba(35, 40, 35, 0.5);
+}
+
+.reading-disclosure {
+  border: 1px solid var(--color-rule);
+  border-radius: 1rem;
+  background: var(--color-sheet);
+  padding: 1rem 1.125rem;
+}
+
+.reading-disclosure > summary {
+  cursor: pointer;
+  padding-block: 0.25rem;
+}
+
+.reading-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reading-disclosure[open] > summary {
+  border-bottom: 1px solid var(--color-rule);
+  padding-bottom: 0.875rem;
+}
+
+.lesson-deep-content .pencil-underline {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 0.12em;
+  text-decoration: none;
+}
+
+.lesson-deep-content .pencil-underline::after {
+  position: absolute;
+  right: 0;
+  bottom: -0.02em;
+  left: 0;
+  height: 0.34em;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 8' preserveAspectRatio='none'%3E%3Cpath d='M1 5.4 C13 2.4 22 6.8 36 4.8 S60 3.2 73 5.2 S99 2.1 119 4.3' fill='none' stroke='%23a03224' stroke-width='1.25' stroke-linecap='round'/%3E%3Cpath d='M7 6.8 C29 4.9 55 7.1 79 5.8 S105 4.8 116 6.2' fill='none' stroke='%238c4d3e' stroke-width='.45' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E");
+  background-position: bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  content: "";
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+html.dark .lesson-deep-content .pencil-underline::after {
+  filter: brightness(1.7);
+  opacity: 0.85;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Keyframes
+───────────────────────────────────────────────────────────────────────── */
+
+@keyframes enter {
+  from { opacity: 0.45; transform: translateY(13px); }
+  to   { opacity: 1;    transform: translateY(0); }
+}
+
+@keyframes logoScroll {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+@keyframes authDrift {
+  0%, 100% { transform: translate3d(-4%,0,0) rotate(-8deg) scale(1); }
+  50%       { transform: translate3d(5%,-3%,0) rotate(7deg) scale(1.08); }
+}
+
+@keyframes authCursorPulse {
+  0%, 100% { transform: scale(1);    opacity: 1; }
+  50%       { transform: scale(1.18); opacity: 0.7; }
+}
+
+@keyframes authCursorPulse {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(160, 50, 36, 0.07); }
+  50% { box-shadow: 0 0 0 8px rgba(160, 50, 36, 0.14); }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Base resets
+───────────────────────────────────────────────────────────────────────── */
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    /* smooth colour transitions when dark mode toggles */
+    transition:
+      background 0.35s ease,
+      color 0.25s ease;
+  }
+
+  button { cursor: pointer; }
+
+  ::selection { background: #b84735; color: #fff8ec; }
+
+  :where(a, button, input, select, textarea, summary, [role="button"], [role="tab"]):focus-visible {
+    outline: 2px solid var(--color-vermilion);
+    outline-offset: 3px;
+  }
+
+  /* Transition CSS-variable-driven colours smoothly on dark-mode toggle */
+  *,
+  *::before,
+  *::after {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 0.2s;
+    transition-timing-function: ease;
+  }
+
+  /* But keep transform/opacity/layout transitions at component-defined speed */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Dark mode surface overrides for hardcoded background utilities.
+   Because Tailwind classes like bg-[#efe6d5] are hardcoded hex they don't
+   respond to CSS variable changes, so we override them here.
+───────────────────────────────────────────────────────────────────────── */
+
+/* Light surface washes */
+html.dark [class*="bg-[#efe6d5]"],
+html.dark [class*="bg-[#efe6d4]"],
+html.dark [class*="bg-[#f0e6d4]"],
+html.dark [class*="bg-[#f0e6d3]"],
+html.dark [class*="bg-[#f0e5d5]"],
+html.dark [class*="bg-[#efe6d5]/65]"],
+html.dark [class*="bg-[#efe6d5]/55]"] {
+  background-color: rgba(42, 40, 36, 0.9) !important;
+}
+
+html.dark [class*="bg-[#f6f0e4]"],
+html.dark [class*="bg-paper"] {
+  background-color: #1f1e1b !important;
+}
+
+html.dark [class*="bg-[#fdf8ee]"],
+html.dark [class*="bg-sheet"] {
+  background-color: #232320 !important;
+}
+
+/* Progress tracks */
+html.dark [class*="bg-[#e8dfcd]"],
+html.dark [class*="bg-[#e4d9c4]"],
+html.dark [class*="bg-[#e6dcc8]"] {
+  background-color: #2e2d2a !important;
+}
+
+/* Code block header surfaces */
+html.dark [class*="bg-[#eee4d0]"],
+html.dark [class*="bg-[#eee"]],
+html.dark [class*="bg-[#f0e3d1]"] {
+  background-color: #2b2a27 !important;
+}
+
+/* Locked stage rows */
+html.dark [class*="bg-[#efe6d5]/55]"],
+html.dark [class*="bg-[#efe6d5]/65]"] {
+  background-color: rgba(38, 36, 32, 0.9) !important;
+}

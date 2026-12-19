@@ -1,0 +1,10 @@
+{
+  "description": "Learn React from beginner to advanced through structured lessons, interactive code examples, and practical projects that build real-world development skills.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
