@@ -197,10 +197,10 @@ export default function LessonQuiz({
     return createPortal(
       <div
         ref={overlayRef}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 px-4 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-scrim p-4 backdrop-blur-sm"
         onClick={(e) => { if (e.target === overlayRef.current) onDismiss() }}
       >
-        <div className="relative w-full max-w-lg animate-enter border border-rule bg-paper p-7 shadow-xl sm:p-9">
+        <div className="relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-lg animate-enter overflow-y-auto border border-rule bg-paper p-5 shadow-xl sm:p-9">
           <button
             type="button"
             aria-label="Dismiss quiz"
@@ -224,7 +224,7 @@ export default function LessonQuiz({
               <button
                 type="button"
                 onClick={onPass}
-                className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-sm bg-vermilion px-5 text-sm font-bold text-sheet transition-colors hover:bg-deep-red"
+                className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-sm bg-vermilion-solid px-5 text-sm font-bold text-on-accent transition-colors hover:bg-deep-red"
               >
                 Mark complete &amp; continue <ArrowIcon />
               </button>
@@ -242,7 +242,7 @@ export default function LessonQuiz({
                 <button
                   type="button"
                   onClick={handleRetry}
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-sm bg-vermilion px-5 text-sm font-bold text-sheet transition-colors hover:bg-deep-red"
+                  className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-sm bg-vermilion-solid px-5 text-sm font-bold text-on-accent transition-colors hover:bg-deep-red"
                 >
                   Retry quiz
                 </button>
@@ -270,10 +270,10 @@ export default function LessonQuiz({
   return createPortal(
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/60 px-4 py-10 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-scrim p-3 sm:px-4 sm:py-10 backdrop-blur-sm"
       onClick={(e) => { if (e.target === overlayRef.current) onDismiss() }}
     >
-      <div className="relative w-full max-w-lg animate-enter border border-rule bg-paper shadow-xl">
+      <div className="relative my-auto w-full max-w-lg animate-enter border border-rule bg-paper shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-rule bg-sheet px-5 py-4">
           <div>
@@ -295,9 +295,9 @@ export default function LessonQuiz({
         </div>
 
         {/* Progress bar */}
-        <div className="h-1 bg-[#e8dfcd]">
+        <div className="h-1 bg-surface-hi">
           <div
-            className="h-full bg-vermilion transition-[width] duration-500"
+            className="h-full bg-vermilion-solid transition-[width] duration-500"
             style={{ width: `${((current) / quizQuestions.length) * 100}%` }}
           />
         </div>
@@ -310,10 +310,10 @@ export default function LessonQuiz({
                 key={i}
                 className={`inline-block size-2.5 rounded-full border ${
                   i < current
-                    ? 'border-[#3d5f53] bg-[#3d5f53]'
+                    ? 'border-positive-soft bg-positive-soft'
                     : i === current
-                      ? 'border-vermilion bg-vermilion'
-                      : 'border-rule bg-[#e8dfcd]'
+                      ? 'border-vermilion-solid bg-vermilion-solid'
+                      : 'border-rule bg-surface-hi'
                 }`}
               />
             ))}
@@ -341,9 +341,9 @@ export default function LessonQuiz({
             if (!answered) {
               classes += 'border-rule bg-sheet hover:border-vermilion hover:text-vermilion'
             } else if (isCorrect) {
-              classes += 'border-[#3d5f53] bg-[#3d5f53]/10 text-[#3d5f53]'
+              classes += 'border-positive-soft bg-positive-soft/12 text-positive'
             } else if (isSelected) {
-              classes += 'border-vermilion bg-vermilion/10 text-vermilion'
+              classes += 'border-vermilion bg-vermilion/12 text-vermilion'
             } else {
               classes += 'border-rule bg-sheet opacity-60'
             }
@@ -361,7 +361,7 @@ export default function LessonQuiz({
                   </span>
                   <span>{option}</span>
                   {answered && isCorrect && (
-                    <span className="ml-auto shrink-0 font-bold text-[#3d5f53]">✓</span>
+                    <span className="ml-auto shrink-0 font-bold text-positive">✓</span>
                   )}
                   {answered && isSelected && !isCorrect && (
                     <span className="ml-auto shrink-0 font-bold text-vermilion">✗</span>
@@ -374,7 +374,7 @@ export default function LessonQuiz({
 
         {/* Answer reveal (shown when wrong) */}
         {state === 'revealed' && (
-          <div className="mx-5 mb-5 border-l-2 border-vermilion bg-[#f0e6d4] p-4">
+          <div className="mx-5 mb-5 border-l-2 border-vermilion bg-surface-mid p-4">
             <p className={`${micro} mb-1 text-vermilion`}>Correct answer</p>
             <p className="text-sm leading-relaxed text-ink">{q.answer}</p>
           </div>
@@ -385,8 +385,8 @@ export default function LessonQuiz({
           <div
             className={`mx-5 mb-5 border-l-2 p-3.5 text-sm ${
               state === 'answered-correct'
-                ? 'border-[#3d5f53] bg-[#3d5f53]/10 text-[#3d5f53]'
-                : 'border-vermilion bg-vermilion/10 text-vermilion'
+                ? 'border-positive-soft bg-positive-soft/12 text-positive'
+                : 'border-vermilion bg-vermilion/12 text-vermilion'
             }`}
           >
             {state === 'answered-correct'
@@ -410,7 +410,7 @@ export default function LessonQuiz({
             <button
               type="button"
               onClick={handleNext}
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-3 rounded-sm bg-vermilion px-5 text-sm font-bold text-sheet transition-colors hover:bg-deep-red"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-3 rounded-sm bg-vermilion-solid px-5 text-sm font-bold text-on-accent transition-colors hover:bg-deep-red"
             >
               {current + 1 < quizQuestions.length ? 'Next Question' : 'See Results'}
               <ArrowIcon />

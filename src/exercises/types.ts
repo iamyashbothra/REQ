@@ -5,10 +5,12 @@ export type ExerciseQuestion = {
   title: string;
   difficulty: Difficulty;
   prompt: string;
-  code?: string;
+  code: string;
   solution?: string;
-  expectedOutput?: string;
+  expectedOutput: string;
   explanation: string;
+  tags: string[];
+  source: string;
 };
 
 export type ExerciseTopic = {

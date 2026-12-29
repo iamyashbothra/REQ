@@ -12,11 +12,12 @@ import CodeBlock from "./CodeBlock";
 import InteractiveLab from "./InteractiveLabs";
 import LessonQuiz from "./LessonQuiz";
 import RichText from "./RichText";
+import { useScrollFocus } from "./ScrollFocus";
 
-const shell = "mx-auto w-full max-w-[1392px] px-5 sm:px-9 lg:px-[4.25rem]";
+const shell = "mx-auto w-full max-w-[1392px] px-4 sm:px-9 lg:px-[4.25rem]";
 const micro = "font-mono text-xs font-medium tracking-[.14em] uppercase";
 const cta =
-  "inline-flex min-h-12 items-center justify-center gap-3 rounded-sm bg-vermilion px-5 text-sm font-bold text-sheet transition-colors hover:bg-deep-red";
+  "inline-flex min-h-12 items-center justify-center gap-3 rounded-sm bg-vermilion-solid px-5 text-sm font-bold text-on-accent transition-colors hover:bg-deep-red";
 const outline =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border border-rule bg-sheet px-4 text-sm font-bold text-ink transition-colors hover:border-vermilion hover:text-vermilion";
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -100,14 +101,14 @@ function ReadingNavigation({
 
   if (compact) {
     return (
-      <details className="sticky top-[82px] z-20 mb-5 rounded-xl border border-rule bg-sheet/95 shadow-sm backdrop-blur lg:hidden">
+      <details className="sticky top-[102px] z-20 mb-5 rounded-xl border border-rule bg-sheet/95 shadow-sm backdrop-blur lg:hidden landscape:top-[58px]">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 [&::-webkit-details-marker]:hidden">
           <span className="text-sm font-bold text-ink">On this page</span>
           <span className="font-mono text-xs text-vermilion">{progress}% read</span>
         </summary>
         <div className="border-t border-rule px-3 py-3">
           <div
-            className="mb-3 h-1.5 overflow-hidden rounded-full bg-[#e8dfcd]"
+            className="mb-3 h-1.5 overflow-hidden rounded-full bg-surface-hi"
             role="progressbar"
             aria-label="Reading progress"
             aria-valuenow={progress}
@@ -115,7 +116,7 @@ function ReadingNavigation({
             aria-valuemax={100}
           >
             <div
-              className="h-full rounded-full bg-vermilion transition-[width] duration-300"
+              className="h-full rounded-full bg-vermilion-solid transition-[width] duration-300"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -132,7 +133,7 @@ function ReadingNavigation({
         <span className="font-mono text-xs text-muted">{progress}%</span>
       </div>
       <div
-        className="mb-3 h-1.5 overflow-hidden rounded-full bg-[#e8dfcd]"
+        className="mb-3 h-1.5 overflow-hidden rounded-full bg-surface-hi"
         role="progressbar"
         aria-label="Reading progress"
         aria-valuenow={progress}
@@ -140,7 +141,7 @@ function ReadingNavigation({
         aria-valuemax={100}
       >
         <div
-          className="h-full rounded-full bg-vermilion transition-[width] duration-300"
+          className="h-full rounded-full bg-vermilion-solid transition-[width] duration-300"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -156,6 +157,7 @@ export default function LessonView({
   bookmarked,
   depth,
   language,
+  unlockAll = false,
   onDepthChange,
   onLanguageChange,
   onToggleComplete,
@@ -168,6 +170,7 @@ export default function LessonView({
   bookmarked: Set<string>;
   depth: DepthMode;
   language: LanguageMode;
+  unlockAll?: boolean;
   onDepthChange: (mode: DepthMode) => void;
   onLanguageChange: (mode: LanguageMode) => void;
   onToggleComplete: (id: string) => void;
@@ -182,7 +185,7 @@ export default function LessonView({
   const isSaved = bookmarked.has(lesson.id);
   const prev = globalIndex > 0 ? flatLessons[globalIndex - 1] : null;
   const next = globalIndex < flatLessons.length - 1 ? flatLessons[globalIndex + 1] : null;
-  const nextUnlocked = next ? isStageUnlocked(next.stageIndex, completed) : true;
+  const nextUnlocked = next ? unlockAll || isStageUnlocked(next.stageIndex, completed) : true;
   const currentStageProgress = getStageProgress(stageIndex, completed);
   const nextStageXP = next ? getCumulativeUnlockXP(next.stageIndex, completed) : null;
   const [notice, setNotice] = useState("");
@@ -190,6 +193,9 @@ export default function LessonView({
   const [readingProgress, setReadingProgress] = useState(0);
   const [activeReadingSection, setActiveReadingSection] = useState("reading-overview");
   const articleRef = useRef<HTMLElement>(null);
+
+  // Scroll-linked reading spotlight: dims blocks above/below & lights active reading area
+  useScrollFocus(articleRef, [lesson.id, depth, language]);
 
   useEffect(() => {
     setNotice("");
@@ -269,7 +275,8 @@ export default function LessonView({
       return;
     }
     const hasQuestions = lesson.deep.interviewQuestions.length > 0;
-    if (hasQuestions && !isHi) {
+    // Always require passing the English MCQ quiz in every mode and language (including Hinglish)
+    if (hasQuestions) {
       setQuizOpen(true);
     } else {
       commitComplete();
@@ -375,7 +382,7 @@ export default function LessonView({
             {isDone ? copy("Completed", "Poora hua") : `+${XP_PER_LESSON} XP`}
           </span>
         </div>
-        <h1 className="mt-3 max-w-4xl font-serif text-[clamp(2.5rem,6vw,4.8rem)] leading-[.96] font-medium tracking-[-.065em] text-ink">
+        <h1 className="mt-3 max-w-4xl font-serif text-[clamp(2rem,7.2vw,4.8rem)] leading-[.98] font-medium tracking-[-.065em] text-ink">
           {lesson.title}
         </h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
@@ -386,8 +393,9 @@ export default function LessonView({
         <div className="relative z-10 mt-6 flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
+            data-tour="lesson-modes"
             aria-label={copy("Explanation mode", "Samjhane ka tareeka")}
-            className="inline-flex flex-wrap rounded-sm border border-rule bg-[#efe6d5] p-1"
+            className="no-scrollbar flex w-full flex-nowrap overflow-x-auto rounded-sm border border-rule bg-surface-lo p-1 sm:inline-flex sm:w-auto sm:flex-wrap"
           >
             <button
               type="button"
@@ -396,9 +404,9 @@ export default function LessonView({
               aria-selected={depth === "quick"}
               aria-controls="panel-lesson-content"
               onClick={() => onDepthChange("quick")}
-              className={`min-h-10 rounded-sm px-4 text-sm font-bold transition-colors ${
+              className={`min-h-10 shrink-0 rounded-sm px-3 text-xs font-bold whitespace-nowrap transition-colors sm:px-4 sm:text-sm ${
                 depth === "quick"
-                  ? "bg-sheet text-vermilion shadow-[0_1px_0_rgba(35,40,35,0.08)]"
+                  ? "bg-sheet text-vermilion shadow-sm"
                   : "text-muted hover:text-ink"
               }`}
             >
@@ -411,9 +419,9 @@ export default function LessonView({
               aria-selected={depth === "deep"}
               aria-controls="panel-lesson-content"
               onClick={() => onDepthChange("deep")}
-              className={`min-h-10 rounded-sm px-4 text-sm font-bold transition-colors ${
+              className={`min-h-10 shrink-0 rounded-sm px-3 text-xs font-bold whitespace-nowrap transition-colors sm:px-4 sm:text-sm ${
                 depth === "deep"
-                  ? "bg-sheet text-vermilion shadow-[0_1px_0_rgba(35,40,35,0.08)]"
+                  ? "bg-sheet text-vermilion shadow-sm"
                   : "text-muted hover:text-ink"
               }`}
             >
@@ -426,9 +434,9 @@ export default function LessonView({
               aria-selected={depth === "interview"}
               aria-controls="panel-lesson-content"
               onClick={() => onDepthChange("interview")}
-              className={`min-h-10 rounded-sm px-4 text-sm font-bold transition-colors ${
+              className={`min-h-10 shrink-0 rounded-sm px-3 text-xs font-bold whitespace-nowrap transition-colors sm:px-4 sm:text-sm ${
                 depth === "interview"
-                  ? "bg-sheet text-vermilion shadow-[0_1px_0_rgba(35,40,35,0.08)]"
+                  ? "bg-sheet text-vermilion shadow-sm"
                   : "text-muted hover:text-ink"
               }`}
             >
@@ -439,14 +447,14 @@ export default function LessonView({
           {ext && (
             <button
               type="button"
+              data-tour="lesson-lang"
               aria-pressed={isHi}
               onClick={() => {
-                setQuizOpen(false);
                 onLanguageChange(isHi ? "en" : "hi");
               }}
               className={`inline-flex min-h-11 items-center gap-2 rounded-sm border px-4 text-sm font-bold transition-colors ${
                 isHi
-                  ? "border-vermilion bg-vermilion text-sheet hover:bg-deep-red"
+                  ? "border-vermilion-solid bg-vermilion-solid text-on-accent hover:bg-deep-red"
                   : "border-rule bg-sheet text-ink hover:border-vermilion hover:text-vermilion"
               }`}
             >
@@ -457,13 +465,13 @@ export default function LessonView({
         </div>
 
         {isHi && (
-          <div className="mt-3 space-y-1 border-l-2 border-vermilion bg-[#f0e6d4] px-3 py-2 text-ink">
+          <div className="mt-3 space-y-1 border-l-2 border-vermilion bg-surface-mid px-3 py-2 text-ink">
             <p className="font-mono text-[11px] tracking-[.06em]">
               HINGLISH MODE · Code aur zaroori technical terms English me rahenge.
             </p>
             <p className="text-xs leading-relaxed">
-              Is mode me available Hinglish text hi dikh raha hai. Jis detail ka Hinglish roop maujood
-              nahi, use chhupaya gaya hai; code waise hi rahega.
+              Is mode me available Hinglish text hi dikh raha hai. Jis detail ka Hinglish roop
+              maujood nahi, use chhupaya gaya hai; code waise hi rahega.
             </p>
           </div>
         )}
@@ -475,6 +483,7 @@ export default function LessonView({
         <article
           ref={articleRef}
           id="panel-lesson-content"
+          data-tour="lesson-body"
           role="tabpanel"
           aria-labelledby={
             depth === "quick" ? "tab-quick" : depth === "deep" ? "tab-deep" : "tab-interview"
@@ -616,7 +625,7 @@ export default function LessonView({
                   </h2>
                 </div>
                 {isHi && ext && (
-                  <div className="rounded-xl border border-vermilion/20 bg-vermilion/5 p-4 text-sm leading-relaxed text-ink">
+                  <div className="rounded-xl border border-vermilion/25 bg-vermilion/10 p-4 text-sm leading-relaxed text-ink">
                     <p className={`${micro} mb-2 text-vermilion`}>Hinglish me saar</p>
                     <RichText text={ext.hinglish.deepOverview} highlightKeywords sentenceBlocks />
                   </div>
@@ -636,7 +645,7 @@ export default function LessonView({
               <section
                 id="reading-internals"
                 data-reading-section
-                className="scroll-mt-28 rounded-2xl border border-rule bg-[#f0e6d4] p-5 sm:p-6"
+                className="scroll-mt-28 rounded-2xl border border-rule bg-surface-mid p-5 sm:p-6"
               >
                 <div className="mb-4">
                   <p className={`${micro} text-vermilion`}>
@@ -771,7 +780,7 @@ export default function LessonView({
                             )}
                             {mistake.right && (
                               <div className="min-w-0">
-                                <p className={`${micro} mb-1 text-[#3d5f53]`}>Prefer</p>
+                                <p className={`${micro} mb-1 text-positive-soft`}>Prefer</p>
                                 <CodeBlock
                                   {...codeCopyProps}
                                   code={mistake.right}
@@ -810,12 +819,12 @@ export default function LessonView({
                       ))}
                     </ul>
                   </div>
-                  <div className="rounded-2xl border border-rule bg-[#edf2ed] p-5 sm:p-6">
-                    <p className={`${micro} mb-3 text-vermilion`}>06 · Real-world use cases</p>
+                  <div className="rounded-2xl border border-rule bg-tint-sage p-5 sm:p-6">
+                    <p className={`${micro} mb-3 text-positive`}>06 · Real-world use cases</p>
                     <ul className="space-y-2.5 text-sm leading-relaxed text-ink/90">
                       {lesson.deep.realWorld.map((item, i) => (
                         <li key={i} className="flex gap-2.5 border-t border-rule/70 pt-2.5">
-                          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#3d5f53]" />
+                          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-positive-soft" />
                           <span>
                             <RichText text={item} highlightKeywords sentenceBlocks />
                           </span>
@@ -830,7 +839,7 @@ export default function LessonView({
               <section
                 id="reading-performance"
                 data-reading-section
-                className="scroll-mt-28 rounded-2xl border border-rule bg-[#efe6d5] p-5 sm:p-6"
+                className="scroll-mt-28 rounded-2xl border border-rule bg-surface-lo p-5 sm:p-6"
               >
                 <p className={`${micro} mb-2 text-vermilion`}>
                   {copy("07 · Performance considerations", "07 · Performance par asar")}
@@ -856,7 +865,7 @@ export default function LessonView({
                   className="scroll-mt-28 grid gap-4 md:grid-cols-2"
                 >
                   <div className="rounded-2xl border border-rule bg-sheet p-5">
-                    <p className={`${micro} mb-3 text-[#3d5f53]`}>When to use</p>
+                    <p className={`${micro} mb-3 text-positive`}>When to use</p>
                     <ul className="space-y-2 text-sm leading-relaxed text-ink/90">
                       {lesson.deep.whenToUse.use.map((item, i) => (
                         <li key={i} className="flex gap-2.5">
@@ -868,9 +877,9 @@ export default function LessonView({
                       ))}
                     </ul>
                   </div>
-                  <div className="rounded-2xl border border-rule bg-[#f7ecea] p-5">
+                  <div className="rounded-2xl border border-rule bg-tint-rose p-5">
                     <p className={`${micro} mb-3 text-vermilion`}>When to avoid</p>
-                    <ul className="space-y-2 text-sm leading-relaxed text-muted">
+                    <ul className="space-y-2 text-sm leading-relaxed text-ink/85">
                       {lesson.deep.whenToUse.avoid.map((item, i) => (
                         <li key={i} className="flex gap-2.5">
                           <span aria-hidden="true" className="font-mono text-vermilion">
@@ -1079,9 +1088,9 @@ export default function LessonView({
                             {card.keywords.map((kw, ki) => (
                               <div
                                 key={ki}
-                                className="rounded-sm border border-rule bg-[#efe6d5]/65 p-3"
+                                className="rounded-sm border border-rule bg-surface-lo/75 p-3"
                               >
-                                <span className="inline-block rounded-[2px] border-b border-vermilion/60 bg-vermilion/10 px-1.5 py-[1px] font-mono text-xs font-bold text-deep-red">
+                                <span className="inline-block rounded-[2px] border-b border-vermilion/60 bg-vermilion/15 px-1.5 py-[1px] font-mono text-xs font-bold text-keyword">
                                   {kw.term.replace(/`/g, "")}
                                 </span>
                                 <p className="mt-1.5 text-xs leading-relaxed text-muted">
@@ -1174,7 +1183,7 @@ export default function LessonView({
               id="reading-real-life"
               data-reading-section
               aria-labelledby="real-life-heading"
-              className="scroll-mt-28 mt-10 rounded-2xl border border-rule bg-[#efe6d5] p-5 sm:p-6"
+              className="scroll-mt-28 mt-10 rounded-2xl border border-rule bg-surface-lo p-5 sm:p-6"
             >
               <p className={`${micro} text-vermilion`}>
                 {copy("Real-Life Connection", "Rozmarra zindagi se jod")}
@@ -1195,7 +1204,7 @@ export default function LessonView({
 
               {!isHi && (
                 <div className="mt-4 overflow-hidden rounded-sm border border-rule bg-sheet">
-                  <div className="grid grid-cols-2 border-b border-rule bg-[#f0e6d3] px-3.5 py-2 font-mono text-[11px] font-semibold tracking-[.12em] uppercase text-muted">
+                  <div className="grid grid-cols-2 border-b border-rule bg-surface-mid px-3.5 py-2 font-mono text-[11px] font-semibold tracking-[.12em] uppercase text-muted">
                     <span>Real World</span>
                     <span>In React</span>
                   </div>
@@ -1285,7 +1294,7 @@ export default function LessonView({
                   type="button"
                   disabled
                   aria-disabled="true"
-                  className="flex min-h-20 cursor-not-allowed flex-col items-end justify-center border border-rule bg-[#efe6d5]/70 p-4 text-right opacity-80"
+                  className="flex min-h-20 cursor-not-allowed flex-col items-end justify-center border border-rule bg-surface-lo/70 p-4 text-right opacity-80"
                 >
                   <span className={`${micro} inline-flex items-center gap-1.5 text-vermilion`}>
                     <Icon name="lock" size={13} />{" "}
@@ -1336,7 +1345,7 @@ export default function LessonView({
             />
           )}
           {/* Progress / Actions Card */}
-          <div className="border border-rule bg-sheet p-5">
+          <div data-tour="lesson-complete" className="border border-rule bg-sheet p-5">
             <p className={`${micro} text-vermilion`}>{copy("Lesson status", "Lesson ki sthiti")}</p>
             <div className="mt-2 flex items-baseline justify-between gap-2">
               <strong className="font-serif text-2xl tracking-[-.04em]">
@@ -1347,7 +1356,7 @@ export default function LessonView({
               </span>
             </div>
             <div
-              className="mt-3 h-2 rounded-sm bg-[#e8dfcd]"
+              className="mt-3 h-2 rounded-sm bg-surface-hi"
               role="progressbar"
               aria-label={copy("Overall curriculum progress", "Pathyakram ki kul pragati")}
               aria-valuenow={progressPct}
@@ -1355,7 +1364,7 @@ export default function LessonView({
               aria-valuemax={100}
             >
               <div
-                className="h-full rounded-sm bg-vermilion transition-[width] duration-500"
+                className="h-full rounded-sm bg-vermilion-solid transition-[width] duration-500"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -1425,7 +1434,7 @@ export default function LessonView({
               </p>
               <ul className="space-y-1.5">
                 {prereqEntries.map((item) => {
-                  const unlocked = isStageUnlocked(item.stageIndex, completed);
+                  const unlocked = unlockAll || isStageUnlocked(item.stageIndex, completed);
                   return (
                     <li key={item.lesson.id}>
                       <button
@@ -1489,7 +1498,7 @@ export default function LessonView({
               </p>
               <ul className="space-y-1.5">
                 {relatedEntries.slice(0, 5).map((item) => {
-                  const unlocked = isStageUnlocked(item.stageIndex, completed);
+                  const unlocked = unlockAll || isStageUnlocked(item.stageIndex, completed);
                   return (
                     <li key={item.lesson.id}>
                       <button

@@ -173,6 +173,15 @@ export async function signin(email: string, password: string): Promise<{ user: S
   return { user: data.user }
 }
 
+export async function signinWithGoogle(idToken: string): Promise<{ user: SessionUser }> {
+  const data = await request<{ user: SessionUser; csrfToken: string }>('/api/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ idToken }),
+  })
+  csrfToken = data.csrfToken
+  return { user: data.user }
+}
+
 export async function logout(): Promise<void> {
   await request('/api/auth/logout', { method: 'POST' })
   csrfToken = null

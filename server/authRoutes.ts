@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { env } from './env.js'
 import { HttpError } from './httpError.js'
+import { verifyFirebaseIdToken } from './firebaseVerify.js'
 import { sendExistingAccountEmail, sendVerificationEmail } from './mail.js'
 import { User } from './models.js'
 import { PENDING_TTL_SEC, setPreCsrfCookie } from './cookies.js'
@@ -10,6 +11,7 @@ import {
   assertPreCsrf,
   clientIp,
   credentialsSchema,
+  googleAuthSchema,
   issuePreCsrf,
   limit,
   parseBody,
@@ -226,7 +228,9 @@ router.post('/signin', asyncRoute(async (req, res) => {
   }
 
   const user = await User.findOne({ email }).select('email passwordHash')
-  const hash = user && /^\$2[aby]\$/.test(user.passwordHash) ? user.passwordHash : dummyHash
+  const hash = user && typeof user.passwordHash === 'string' && /^\$2[aby]\$/.test(user.passwordHash)
+    ? user.passwordHash
+    : dummyHash
   let matches = false
   try {
     matches = await bcrypt.compare(password, hash)
@@ -248,6 +252,51 @@ router.post('/signin', asyncRoute(async (req, res) => {
   }
 
   await store.clearSlot(failKey)
+  const auth = await createSession(res, user.id)
+  clearPreCsrf(res)
+  res.json({ user: { id: user.id, email: user.email }, csrfToken: auth.csrfToken })
+}))
+
+router.post('/google', asyncRoute(async (req, res) => {
+  await assertPreCsrf(req)
+  const { idToken } = parseBody(googleAuthSchema, req.body)
+  const ip = clientIp(req)
+  await limit(`google:ip:${ip}`, 30, 15 * 60)
+
+  const verified = await verifyFirebaseIdToken(idToken, env.firebaseProjectId)
+
+  let user = await User.findOne({ email: verified.email }).select('email firebaseUid displayName photoUrl')
+  if (!user) {
+    try {
+      user = await User.create({
+        email: verified.email,
+        passwordHash: '',
+        authProvider: 'google',
+        firebaseUid: verified.uid,
+        displayName: verified.name,
+        photoUrl: verified.picture,
+        verifiedAt: new Date(),
+      })
+    } catch (error) {
+      const duplicate =
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code: number }).code === 11000
+      if (!duplicate) throw error
+      user = await User.findOne({ email: verified.email }).select('email firebaseUid displayName photoUrl')
+    }
+  } else if (!user.firebaseUid) {
+    user.firebaseUid = verified.uid
+    if (!user.displayName && verified.name) user.displayName = verified.name
+    if (!user.photoUrl && verified.picture) user.photoUrl = verified.picture
+    await user.save()
+  }
+
+  if (!user) {
+    throw new HttpError(500, 'Could not sign in with Google right now.')
+  }
+
   const auth = await createSession(res, user.id)
   clearPreCsrf(res)
   res.json({ user: { id: user.id, email: user.email }, csrfToken: auth.csrfToken })

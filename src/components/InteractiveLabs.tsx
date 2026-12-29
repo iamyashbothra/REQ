@@ -339,7 +339,7 @@ export default function InteractiveLab({ id }: { id: InteractiveLabId }) {
   }
 
   return (
-    <div className="mt-6 border-l-2 border-vermilion bg-[#f0e6d4] p-4 sm:p-5">
+    <div className="mt-6 border-l-2 border-vermilion bg-surface-mid p-4 sm:p-5">
       <p className={`${micro} mb-3 text-vermilion`}>Try it live · {labels[id]}</p>
       {id === 'counter' && <CounterLab />}
       {id === 'controlled-input' && <ControlledInputLab />}

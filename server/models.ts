@@ -3,7 +3,11 @@ import mongoose, { Schema } from 'mongoose'
 const userSchema = new Schema(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    passwordHash: { type: String, required: true },
+    passwordHash: { type: String, required: false, default: '' },
+    authProvider: { type: String, enum: ['local', 'google'], default: 'local' },
+    firebaseUid: { type: String, required: false, sparse: true, unique: true },
+    displayName: { type: String, required: false },
+    photoUrl: { type: String, required: false },
     verifiedAt: { type: Date, required: true },
   },
   { timestamps: true },

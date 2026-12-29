@@ -98,7 +98,7 @@ function renderInlineText(
       nodes.push(
         <code
           key={key++}
-          className="richtext-inline-code pencil-underline rounded-[2px] border border-rule/70 bg-[#ede3cf] px-1.5 py-[1px] font-mono text-[0.88em] text-ink"
+          className="richtext-inline-code pencil-underline rounded-[2px] border border-rule/70 bg-inline-code px-1.5 py-[1px] font-mono text-[0.88em] text-ink"
         >
           {token.slice(1, -1)}
         </code>,
@@ -109,7 +109,7 @@ function renderInlineText(
         highlightKeywords ? (
           <mark
             key={key++}
-            className="richtext-keyword pencil-underline rounded-[2px] border-b border-vermilion/60 bg-vermilion/10 px-1 py-[1px] font-bold text-deep-red"
+            className="richtext-keyword pencil-underline rounded-[2px] border-b border-vermilion/60 bg-vermilion/15 px-1 py-[1px] font-bold text-keyword"
           >
             {inner}
           </mark>

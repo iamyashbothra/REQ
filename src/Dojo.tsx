@@ -3,6 +3,11 @@ import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MotionConfig, motion, useReducedMotion } from "motion/react";
 import FujiPrint from "./components/FujiPrint";
+import DojoLogo from "./components/DojoLogo";
+import AdminLiveBar from "./components/AdminLiveBar";
+import { TourHelpButton, TourProvider } from "./components/tour/TourProvider";
+import type { TourId } from "./components/tour/types";
+import { isAdminFreeUser } from "./auth/admin";
 import { saveProgress, type ProgressPayload, type SessionUser } from "./auth/api";
 import {
   belts,
@@ -23,28 +28,54 @@ import {
 } from "./curriculum/unlock";
 import LessonView from "./components/LessonView";
 import type { DepthMode, LanguageMode } from "./components/LessonView";
+import CodingExercises from "./components/CodingExercises";
+import ExerciseCompiler from "./components/ExerciseCompiler";
+import LockedExerciseDialog from "./components/LockedExerciseDialog";
+import PricingPage, { PricingOfferCard } from "./components/PricingPage";
+import type { Difficulty, ExerciseQuestion } from "./exercises/types";
+import {
+  calculateExerciseXp,
+  exerciseById,
+  getExerciseXp,
+  isExerciseFree,
+  loadSolvedExercises,
+  saveSolvedExercises,
+} from "./exercises/xp";
 
 const curriculumRoute = "#/curriculum";
 const exercisesRoute = "#/exercises";
+const pricingRoute = "#/pricing";
 const homeRoute = "#/";
 
-const shell = "mx-auto w-full max-w-[1392px] px-5 sm:px-9 lg:px-[4.25rem]";
+const shell = "mx-auto w-full max-w-[1392px] px-4 sm:px-9 lg:px-[4.25rem]";
 const micro = "font-mono text-xs font-medium tracking-[.14em] uppercase";
 const cta =
-  "inline-flex min-h-13 items-center justify-center gap-5 rounded-sm bg-vermilion px-5 text-sm font-bold text-sheet transition-colors hover:bg-deep-red";
+  "inline-flex min-h-13 items-center justify-center gap-5 rounded-sm bg-vermilion-solid px-5 text-sm font-bold text-on-accent transition-colors hover:bg-deep-red";
 const pad = (number: number) => String(number).padStart(2, "0");
 
 type Route =
   | { view: "home" }
   | { view: "curriculum" }
   | { view: "exercises" }
+  | { view: "exercise"; id: string }
+  | { view: "pricing" }
   | { view: "lesson"; id: string };
 
 function parseRoute(hash: string): Route {
   if (hash === curriculumRoute || hash === "#curriculum") {
     return { view: "curriculum" };
   }
+  if (hash === pricingRoute || hash === "#pricing") {
+    return { view: "pricing" };
+  }
   if (hash === exercisesRoute) {
+    return { view: "exercises" };
+  }
+  if (hash.startsWith("#/exercises/")) {
+    const id = decodeURIComponent(hash.slice("#/exercises/".length));
+    if (exerciseById.has(id)) {
+      return { view: "exercise", id };
+    }
     return { view: "exercises" };
   }
   if (hash.startsWith("#/lesson/")) {
@@ -125,10 +156,84 @@ function Belt({ color, compact = false }: { color: string; compact?: boolean }) 
   );
 }
 
+function getAvatarStorageKey(userId: string) {
+  return `dojo-avatar:${userId}`;
+}
+
+function loadStoredAvatar(userId: string): string | null {
+  try {
+    const value = localStorage.getItem(getAvatarStorageKey(userId));
+    return value && value.startsWith("data:image/") ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function resizeAvatarToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read the selected image."));
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      if (!result) {
+        reject(new Error("Could not read the selected image."));
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => reject(new Error("Unsupported or corrupted image file."));
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Could not process this image."));
+          return;
+        }
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        try {
+          const webp = canvas.toDataURL("image/webp", 0.85);
+          resolve(webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85));
+        } catch {
+          reject(new Error("Could not encode this image."));
+        }
+      };
+      img.src = result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function UserAvatarIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      <circle cx="12" cy="8.5" r="3.75" />
+      <path d="M5 19.5c.85-3.45 3.6-5.25 7-5.25s6.15 1.8 7 5.25" />
+    </svg>
+  );
+}
+
 function Header({
   route,
   xp,
   email,
+  avatarUrl,
+  onAvatarChange,
   darkMode,
   onToggleDark,
   onSignOut,
@@ -136,14 +241,19 @@ function Header({
   route: Route;
   xp: number;
   email: string;
+  avatarUrl: string | null;
+  onAvatarChange: (next: string | null) => void;
   darkMode: boolean;
   onToggleDark: () => void;
   onSignOut: () => void;
 }) {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"menu" | "profile" | "settings">("menu");
+  const [avatarError, setAvatarError] = useState("");
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const inLearning = route.view === "curriculum" || route.view === "lesson";
 
   useEffect(() => {
@@ -153,6 +263,7 @@ function Header({
       if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) {
         setAccountMenuOpen(false);
         setAccountPanel("menu");
+        setAvatarError("");
       }
     }
 
@@ -160,6 +271,7 @@ function Header({
       if (event.key === "Escape") {
         setAccountMenuOpen(false);
         setAccountPanel("menu");
+        setAvatarError("");
         accountButtonRef.current?.focus();
       }
     }
@@ -172,35 +284,53 @@ function Header({
     };
   }, [accountMenuOpen]);
 
-  function closeAccountMenu() {
-    setAccountMenuOpen(false);
-    setAccountPanel("menu");
+  async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setAvatarError("");
+    if (!file.type.startsWith("image/")) {
+      setAvatarError("Please choose an image file (PNG, JPG, WebP, etc.).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarError("Image must be 5 MB or smaller.");
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const dataUrl = await resizeAvatarToDataUrl(file);
+      onAvatarChange(dataUrl);
+    } catch (error) {
+      setAvatarError(error instanceof Error ? error.message : "Could not upload image.");
+    } finally {
+      setAvatarUploading(false);
+    }
   }
 
   return (
     <header
-      className="sticky top-0 z-30 border-b border-rule/60 backdrop-blur-md"
-      style={{ background: "color-mix(in srgb, var(--color-paper) 82%, transparent)" }}
+      className="sticky top-0 z-30 border-b border-rule/70 backdrop-blur-md"
+      style={{ background: "color-mix(in srgb, var(--color-paper) 88%, transparent)" }}
     >
       <div
-        className={`${shell} flex min-h-[70px] flex-wrap items-center justify-between gap-x-5 sm:min-h-[78px]`}
+        className={`${shell} dojo-header-inner flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-0 sm:min-h-[78px] sm:gap-x-5`}
       >
         <a
           href={homeRoute}
-          className="flex min-h-11 items-center gap-2.5 font-serif text-[1.36rem] font-semibold tracking-[-.055em] sm:text-2xl"
+          className="order-1 flex min-h-11 items-center gap-2 font-serif text-[1.22rem] font-semibold tracking-[-.055em] whitespace-nowrap sm:gap-2.5 sm:text-2xl"
         >
-          <span
-            lang="ja"
-            aria-hidden="true"
-            className="grid size-8 place-items-center rounded-[2px] bg-vermilion font-jp text-lg font-semibold text-sheet"
-          >
-            道
-          </span>{" "}
-          React Dojo
+          <DojoLogo size="sm" className="sm:size-8" /> React Dojo
         </a>
-        <nav aria-label="Main navigation" className="flex min-h-11 items-center gap-4 sm:gap-8">
+        <nav
+          aria-label="Main navigation"
+          data-tour="header-nav"
+          className="no-scrollbar order-3 flex min-h-10 w-full items-center gap-5 overflow-x-auto border-t border-rule/50 whitespace-nowrap sm:order-2 sm:min-h-11 sm:w-auto sm:gap-8 sm:border-t-0"
+        >
           <a
-            className={`flex min-h-11 items-center text-sm hover:text-vermilion ${
+            className={`flex min-h-10 shrink-0 items-center text-sm hover:text-vermilion sm:min-h-11 ${
               route.view === "home" ? "font-bold text-vermilion" : "text-muted"
             }`}
             aria-current={route.view === "home" ? "page" : undefined}
@@ -209,7 +339,7 @@ function Header({
             Home
           </a>
           <a
-            className={`flex min-h-11 items-center text-sm hover:text-vermilion ${
+            className={`flex min-h-10 shrink-0 items-center text-sm hover:text-vermilion sm:min-h-11 ${
               inLearning ? "font-bold text-vermilion" : "text-muted"
             }`}
             aria-current={inLearning ? "page" : undefined}
@@ -218,58 +348,134 @@ function Header({
             Curriculum
           </a>
           <a
-            className={`flex min-h-11 items-center text-sm hover:text-vermilion ${
-              route.view === "exercises" ? "font-bold text-vermilion" : "text-muted"
+            className={`flex min-h-10 shrink-0 items-center text-sm hover:text-vermilion sm:min-h-11 ${
+              route.view === "exercises" || route.view === "exercise"
+                ? "font-bold text-vermilion"
+                : "text-muted"
             }`}
-            aria-current={route.view === "exercises" ? "page" : undefined}
+            aria-current={
+              route.view === "exercises" || route.view === "exercise" ? "page" : undefined
+            }
             href={exercisesRoute}
           >
             Coding Exercises
           </a>
-        </nav>
-        <div className="flex items-center gap-3">
-          <span
-            className="hidden max-w-[12rem] truncate text-sm text-muted md:inline"
-            title={email}
+          <a
+            className={`flex min-h-10 shrink-0 items-center gap-1.5 text-sm hover:text-vermilion sm:min-h-11 ${
+              route.view === "pricing" ? "font-bold text-vermilion" : "text-muted"
+            }`}
+            aria-current={route.view === "pricing" ? "page" : undefined}
+            href={pricingRoute}
           >
-            {email}
-          </span>
+            Pricing
+            <span className="rounded-sm bg-vermilion/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-vermilion">
+              ₹X9
+            </span>
+          </a>
+        </nav>
+        <div className="order-2 flex items-center gap-2 sm:order-3 sm:gap-2.5">
           <span
-            className={`${micro} hidden border border-rule px-3 py-2 text-vermilion sm:inline-flex`}
+            data-tour="header-xp"
+            className={`${micro} inline-flex border border-rule px-2.5 py-1.5 text-[10px] text-vermilion sm:px-3 sm:py-2 sm:text-xs`}
           >
             {xp} XP
           </span>
-          <div
-            ref={accountMenuRef}
-            className="relative"
-            onMouseEnter={() => setAccountMenuOpen(true)}
-            onMouseLeave={closeAccountMenu}
-          >
+          <TourHelpButton
+            currentTourId={
+              route.view === "curriculum"
+                ? "curriculum"
+                : route.view === "lesson"
+                  ? "lesson"
+                  : route.view === "exercises"
+                    ? "exercises"
+                    : route.view === "exercise"
+                      ? "exercise"
+                      : "intro"
+            }
+          />
+          <div ref={accountMenuRef} className="relative" data-tour="header-avatar">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              aria-label="Upload profile avatar image"
+              onChange={(event) => {
+                void handleFileSelect(event);
+              }}
+              className="sr-only"
+            />
             <button
               ref={accountButtonRef}
               type="button"
               aria-label="Open account menu"
               aria-haspopup="menu"
               aria-expanded={accountMenuOpen}
-              onClick={() => setAccountMenuOpen(true)}
-              className="grid size-10 place-items-center rounded-full border border-vermilion/30 bg-vermilion font-serif text-lg font-semibold text-sheet shadow-sm transition-transform hover:scale-105"
+              onClick={() => {
+                setAccountMenuOpen((open) => {
+                  const next = !open;
+                  if (!next) {
+                    setAccountPanel("menu");
+                    setAvatarError("");
+                  }
+                  return next;
+                });
+              }}
+              className={`grid size-10 place-items-center overflow-hidden rounded-full border shadow-sm transition-all hover:scale-105 ${
+                avatarUrl
+                  ? "border-rule bg-surface-mid hover:border-vermilion"
+                  : "border-vermilion/30 bg-vermilion-solid text-on-accent hover:border-vermilion"
+              } ${accountMenuOpen ? "ring-2 ring-vermilion/50 ring-offset-2 ring-offset-paper" : ""}`}
             >
-              {email.trim().charAt(0).toUpperCase() || "A"}
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="" className="size-full object-cover" />
+              ) : (
+                <UserAvatarIcon size={20} />
+              )}
             </button>
             {accountMenuOpen ? (
-              <div className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border border-rule bg-sheet shadow-[0_18px_48px_-20px_rgba(35,40,35,.38)]">
+              <div className="absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-5.5rem)] w-[min(19rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-rule bg-sheet shadow-[0_18px_48px_-20px_rgba(0,0,0,.45)]">
                 {accountPanel === "menu" ? (
                   <>
-                    <div className="border-b border-rule/70 px-4 py-3">
-                      <p className="text-xs font-semibold text-muted">Signed in as</p>
-                      <p className="mt-1 truncate text-sm font-semibold">{email}</p>
+                    <div className="flex items-center gap-3 border-b border-rule/70 px-4 py-3.5">
+                      <button
+                        type="button"
+                        aria-label={avatarUrl ? "Change profile avatar" : "Upload profile avatar"}
+                        onClick={() => {
+                          setAccountPanel("profile");
+                          setAvatarError("");
+                          fileInputRef.current?.click();
+                        }}
+                        className={`group relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border transition-colors ${
+                          avatarUrl
+                            ? "border-rule bg-surface-mid"
+                            : "border-vermilion/30 bg-vermilion-solid text-on-accent"
+                        }`}
+                      >
+                        {avatarUrl ? (
+                          <img src={avatarUrl} alt="" className="size-full object-cover" />
+                        ) : (
+                          <UserAvatarIcon size={21} />
+                        )}
+                        <span className="absolute inset-0 grid place-items-center bg-black/50 text-[9px] font-semibold tracking-wider text-white uppercase opacity-0 transition-opacity group-hover:opacity-100">
+                          Edit
+                        </span>
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-muted">Signed in as</p>
+                        <p className="mt-0.5 truncate text-sm font-semibold text-ink" title={email}>
+                          {email}
+                        </p>
+                      </div>
                     </div>
                     <div className="grid gap-1 p-2" role="menu" aria-label="Account options">
                       <button
                         type="button"
                         role="menuitem"
-                        onClick={() => setAccountPanel("profile")}
-                        className="flex min-h-12 items-center justify-between rounded-lg px-3 text-left text-sm font-semibold hover:bg-paper"
+                        onClick={() => {
+                          setAccountPanel("profile");
+                          setAvatarError("");
+                        }}
+                        className="flex min-h-12 items-center justify-between rounded-lg px-3 text-left text-sm font-semibold text-ink hover:bg-surface-hover"
                       >
                         My profile
                         <span className="text-xs font-normal text-muted">{xp} XP</span>
@@ -278,7 +484,7 @@ function Header({
                         type="button"
                         role="menuitem"
                         onClick={() => setAccountPanel("settings")}
-                        className="flex min-h-12 items-center justify-between rounded-lg px-3 text-left text-sm font-semibold hover:bg-paper"
+                        className="flex min-h-12 items-center justify-between rounded-lg px-3 text-left text-sm font-semibold text-ink hover:bg-surface-hover"
                       >
                         Settings
                         <span className="text-xs font-normal text-muted">Appearance</span>
@@ -287,7 +493,7 @@ function Header({
                         type="button"
                         role="menuitem"
                         onClick={onSignOut}
-                        className="min-h-12 rounded-lg px-3 text-left text-sm font-semibold text-vermilion hover:bg-paper"
+                        className="min-h-12 rounded-lg px-3 text-left text-sm font-semibold text-vermilion hover:bg-surface-hover"
                       >
                         Sign out
                       </button>
@@ -297,16 +503,70 @@ function Header({
                   <div className="p-4">
                     <button
                       type="button"
-                      onClick={() => setAccountPanel("menu")}
+                      onClick={() => {
+                        setAccountPanel("menu");
+                        setAvatarError("");
+                      }}
                       className="mb-4 text-xs font-semibold text-muted hover:text-vermilion"
                     >
                       ← Account menu
                     </button>
                     {accountPanel === "profile" ? (
                       <>
-                        <h2 className="font-serif text-xl">My profile</h2>
-                        <p className="mt-1 break-all text-sm text-muted">{email}</p>
-                        <div className="mt-4 rounded-lg bg-paper px-3 py-3">
+                        <h2 className="font-serif text-xl text-ink">My profile</h2>
+                        <div className="mt-3 flex items-center gap-3.5 rounded-lg border border-rule/70 bg-paper p-3">
+                          <div
+                            className={`grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border ${
+                              avatarUrl
+                                ? "border-rule bg-surface-mid"
+                                : "border-vermilion/30 bg-vermilion-solid text-on-accent"
+                            }`}
+                          >
+                            {avatarUrl ? (
+                              <img src={avatarUrl} alt="Your avatar" className="size-full object-cover" />
+                            ) : (
+                              <UserAvatarIcon size={26} />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                disabled={avatarUploading}
+                                onClick={() => fileInputRef.current?.click()}
+                                className="inline-flex min-h-8 items-center rounded-md bg-vermilion-solid px-2.5 text-xs font-semibold text-on-accent transition-colors hover:bg-deep-red disabled:opacity-60"
+                              >
+                                {avatarUploading
+                                  ? "Uploading…"
+                                  : avatarUrl
+                                    ? "Change photo"
+                                    : "Upload photo"}
+                              </button>
+                              {avatarUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAvatarError("");
+                                    onAvatarChange(null);
+                                  }}
+                                  className="inline-flex min-h-8 items-center rounded-md border border-rule bg-sheet px-2.5 text-xs font-semibold text-muted transition-colors hover:border-vermilion hover:text-vermilion"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                            <p className="mt-1.5 text-[11px] text-muted">
+                              JPG, PNG or WebP · saved locally
+                            </p>
+                          </div>
+                        </div>
+                        {avatarError && (
+                          <p role="alert" className="mt-2 text-xs font-medium text-vermilion">
+                            {avatarError}
+                          </p>
+                        )}
+                        <p className="mt-3 break-all text-sm text-muted">{email}</p>
+                        <div className="mt-3 rounded-lg border border-rule/70 bg-paper px-3 py-3">
                           <p className="text-xs font-semibold text-muted">Experience points</p>
                           <p className="mt-1 font-mono text-lg font-semibold text-vermilion">
                             {xp} XP
@@ -315,17 +575,17 @@ function Header({
                       </>
                     ) : (
                       <>
-                        <h2 className="font-serif text-xl">Settings</h2>
-                        <div className="mt-4 flex items-center justify-between gap-4 rounded-lg bg-paper px-3 py-3">
+                        <h2 className="font-serif text-xl text-ink">Settings</h2>
+                        <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-rule/70 bg-paper px-3 py-3">
                           <div>
-                            <p className="text-sm font-semibold">Dark mode</p>
+                            <p className="text-sm font-semibold text-ink">Dark mode</p>
                             <p className="mt-1 text-xs text-muted">Adjust the page appearance</p>
                           </div>
                           <button
                             type="button"
                             aria-pressed={darkMode}
                             onClick={onToggleDark}
-                            className={`min-h-9 rounded-md px-3 text-xs font-semibold ${darkMode ? "bg-ink text-sheet" : "border border-rule bg-sheet text-ink"}`}
+                            className={`min-h-9 rounded-md px-3 text-xs font-semibold transition-colors ${darkMode ? "bg-vermilion-solid text-on-accent hover:bg-deep-red" : "border border-rule bg-sheet text-ink hover:border-vermilion hover:text-vermilion"}`}
                           >
                             {darkMode ? "On" : "Off"}
                           </button>
@@ -399,18 +659,18 @@ function Landing({ completed }: { completed: number }) {
     <MotionConfig reducedMotion="user">
       <main ref={rootRef} id="main" tabIndex={-1} className="animate-enter">
         <section
-          className={`${shell} scroll-reveal dojo-home-hero relative isolate grid items-center gap-8 overflow-hidden pt-12 pb-14 sm:pt-20 sm:pb-20 lg:min-h-[680px] lg:grid-cols-[.88fr_1.12fr] lg:gap-[5.4%]`}
+          className={`${shell} scroll-reveal dojo-home-hero relative isolate grid items-center gap-8 overflow-hidden pt-8 pb-12 sm:pt-20 sm:pb-20 lg:min-h-[680px] lg:grid-cols-[.88fr_1.12fr] lg:gap-[5.4%] landscape:grid-cols-[.9fr_1.1fr]`}
         >
           <motion.div
-            className="relative z-10 py-4 lg:py-8"
+            className="relative z-10 py-2 sm:py-4 lg:py-8"
             initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.72, ease: [0.2, 0.8, 0.2, 1] }}
           >
-            <p className={`${micro} mb-6 flex items-center gap-3 text-vermilion sm:mb-9`}>
-              <span className="h-px w-7 bg-vermilion" /> A practice ground for React
+            <p className={`${micro} mb-4 flex items-center gap-3 text-[10px] text-vermilion sm:mb-9 sm:text-xs`}>
+              <span className="h-px w-6 bg-vermilion sm:w-7" /> A practice ground for React
             </p>
-            <h1 className="font-serif text-[clamp(4rem,8.35vw,8.9rem)] leading-[.86] font-medium tracking-[-.085em]">
+            <h1 className="dojo-hero-title font-serif text-[clamp(3rem,10.5vw,8.9rem)] leading-[.86] font-medium tracking-[-.085em]">
               The React
               <br />
               <em className="font-medium text-vermilion">Dojo.</em>
@@ -439,30 +699,30 @@ function Landing({ completed }: { completed: number }) {
             </div>
           </motion.div>
           <motion.figure
-            className="dojo-art-plate relative z-10 min-w-0 border border-rule bg-[#eee4d0] p-2.5 sm:p-3"
+            className="dojo-art-plate relative z-10 min-w-0 border border-rule bg-frame p-2.5 sm:p-3"
             initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.965, rotate: 1.2 }}
             animate={{ opacity: 1, scale: 1, rotate: 0 }}
             transition={{ duration: 0.9, delay: 0.12, ease: [0.2, 0.8, 0.2, 1] }}
           >
-            <div className="dojo-art-window relative aspect-[1.22] overflow-hidden border border-[#bda888]">
+            <div className="dojo-art-window relative aspect-[1.22] overflow-hidden border border-frame-border">
               <FujiPrint />
               <span
                 aria-hidden="true"
                 lang="ja"
-                className="absolute top-[7%] right-[7%] z-[3] border border-[#8d3a28] bg-[#f4e4c899] px-2 py-3 font-jp text-base font-semibold tracking-[.18em] text-[#802e21] [writing-mode:vertical-rl] sm:text-xl"
+                className="absolute top-[7%] right-[7%] z-[3] border border-[#8d3a28] bg-[#f4e4c8cc] px-2 py-3 font-jp text-base font-semibold tracking-[.18em] text-[#802e21] [writing-mode:vertical-rl] sm:text-xl"
               >
                 富士山
               </span>
             </div>
             <figcaption
-              className={`${micro} flex flex-wrap justify-between gap-x-4 gap-y-1 px-1 pt-2.5 text-[#514d41]`}
+              className={`${micro} flex flex-wrap justify-between gap-x-4 gap-y-1 px-1 pt-2.5 text-frame-caption`}
             >
               <span>Plate 01 · Mount Fuji</span>
               <span>The ascent</span>
             </figcaption>
           </motion.figure>
         </section>
-        <section className="scroll-reveal border-y border-rule bg-[#efe6d5]">
+        <section className="scroll-reveal border-y border-rule bg-surface-lo">
           <div
             className={`${shell} grid gap-5 py-7 lg:grid-cols-[.42fr_1fr] lg:items-center lg:gap-10`}
           >
@@ -514,7 +774,7 @@ function Landing({ completed }: { completed: number }) {
           ))}
         </section>
 
-        <section className="scroll-reveal border-y border-rule bg-[#efe6d5] py-14 sm:py-20">
+        <section className="scroll-reveal border-y border-rule bg-surface-lo py-14 sm:py-20">
           <div className={shell}>
             <div className="mb-9 grid gap-4 sm:mb-12 md:grid-cols-[1fr_.7fr] md:items-end">
               <div>
@@ -539,7 +799,7 @@ function Landing({ completed }: { completed: number }) {
                     <span
                       lang="ja"
                       aria-label={`${stage.beltName} belt`}
-                      className="grid size-11 place-items-center rounded-full font-jp text-lg font-semibold shadow-sm"
+                      className="grid size-11 place-items-center rounded-full border border-ink/15 font-jp text-lg font-semibold shadow-sm"
                       style={{
                         backgroundColor: stage.beltColor,
                         color: index === 0 ? "#514d41" : "#fff",
@@ -551,27 +811,32 @@ function Landing({ completed }: { completed: number }) {
                   </div>
                   <h3 className="mt-5 font-serif text-2xl tracking-[-.04em]">{stage.name}</h3>
                   <p className="mt-2 text-sm leading-6 text-muted">{stage.intro}</p>
-                  <div className="mt-auto flex gap-5 border-t border-rule/70 pt-4 text-xs text-muted">
+                  <div className="mt-auto flex items-center gap-5 border-t border-rule/70 pt-4 text-xs text-muted">
                     <span>
                       <strong className="text-ink">{stage.topics.length}</strong> topics
                     </span>
                     <span>
                       <strong className="text-ink">{getStageLessonCount(stage)}</strong> lessons
                     </span>
-                    <span className="ml-auto font-semibold" style={{ color: stage.beltColor }}>
+                    <span className="ml-auto inline-flex items-center gap-1.5 font-semibold text-ink/85">
+                      <span
+                        aria-hidden="true"
+                        className="size-2.5 rounded-full border border-ink/20"
+                        style={{ backgroundColor: stage.beltColor }}
+                      />
                       {stage.beltName} belt
                     </span>
                   </div>
                 </article>
               ))}
             </div>
-            <div className="mt-12 grid gap-7 rounded-2xl bg-ink p-5 text-sheet sm:p-8 lg:grid-cols-[.7fr_1.3fr] lg:items-center">
+            <div className="mt-12 grid gap-7 rounded-2xl border border-obsidian-rule bg-obsidian p-5 text-on-obsidian sm:p-8 lg:grid-cols-[.7fr_1.3fr] lg:items-center">
               <div className="scroll-reveal">
                 <p className={`${micro} text-[#e9a47d]`}>The climb, in 3D</p>
                 <h3 className="mt-3 font-serif text-3xl leading-tight tracking-[-.045em] sm:text-4xl">
                   Every stage adds a new layer.
                 </h3>
-                <p className="mt-3 max-w-sm text-sm leading-6 text-sheet/70">
+                <p className="mt-3 max-w-sm text-sm leading-6 text-obsidian-muted">
                   Compare lesson counts across the belt path. The chart is a visual guide to the
                   depth of each stage, not a measure of difficulty.
                 </p>
@@ -654,7 +919,15 @@ function Landing({ completed }: { completed: number }) {
           </div>
         </section>
 
-        <section className="scroll-reveal bg-ink py-14 text-sheet sm:py-20">
+        <section className={`${shell} scroll-reveal py-10 sm:py-16`}>
+          <PricingOfferCard
+            onOpen={() => {
+              window.location.hash = pricingRoute;
+            }}
+          />
+        </section>
+
+        <section className="scroll-reveal border-y border-obsidian-rule bg-obsidian py-14 text-on-obsidian sm:py-20">
           <div className={shell}>
             <div className="grid gap-8 md:grid-cols-[.8fr_1.2fr] md:items-end">
               <div>
@@ -683,22 +956,22 @@ function Landing({ completed }: { completed: number }) {
                     "Review concise questions and answers that help you explain what you know.",
                   ],
                 ].map(([number, title, description]) => (
-                  <article key={number} className="scroll-reveal border-t border-white/25 pt-4">
+                  <article key={number} className="scroll-reveal border-t border-obsidian-rule pt-4">
                     <p className={`${micro} text-[#e9a47d]`}>{number}</p>
                     <h3 className="mt-3 font-serif text-xl">{title}</h3>
-                    <p className="mt-2 text-sm leading-6 text-sheet/70">{description}</p>
+                    <p className="mt-2 text-sm leading-6 text-obsidian-muted">{description}</p>
                   </article>
                 ))}
               </div>
             </div>
-            <div className="mt-10 flex flex-wrap items-center justify-between gap-5 border-t border-white/20 pt-7">
-              <p className="max-w-xl text-sm leading-6 text-sheet/70">
+            <div className="mt-10 flex flex-wrap items-center justify-between gap-5 border-t border-obsidian-rule pt-7">
+              <p className="max-w-xl text-sm leading-6 text-obsidian-muted">
                 Save your progress, collect XP, and move through the belt path at a pace that works
                 for you.
               </p>
               <a
                 href={curriculumRoute}
-                className="inline-flex min-h-12 items-center gap-4 bg-vermilion px-5 text-sm font-bold text-sheet transition-colors hover:bg-deep-red"
+                className="inline-flex min-h-12 items-center gap-4 bg-vermilion-solid px-5 text-sm font-bold text-on-accent transition-colors hover:bg-deep-red"
               >
                 {completed ? "Pick up where you left off" : "Start your first lesson"}
                 <Glyph name="arrow" />
@@ -708,311 +981,6 @@ function Landing({ completed }: { completed: number }) {
         </section>
       </main>
     </MotionConfig>
-  );
-}
-
-type ExerciseQuestion = {
-  id: string;
-  title: string;
-  difficulty: "Foundation" | "Core" | "Advanced";
-  prompt: string;
-  code?: string;
-  answer: string;
-};
-
-type ExerciseTopic = {
-  id: string;
-  number: string;
-  title: string;
-  summary: string;
-  questions: ExerciseQuestion[];
-};
-
-const exerciseTopics: ExerciseTopic[] = [
-  {
-    id: "exercise-fix",
-    number: "01",
-    title: "Fix a bug",
-    summary: "Trace a surprising UI result to its cause and make the smallest reliable correction.",
-    questions: [
-      {
-        id: "bug-zero-render",
-        title: "A zero appears instead of an empty badge",
-        difficulty: "Foundation",
-        prompt:
-          "When count is 0, this expression renders a visible zero. Why, and what condition should replace it?",
-        code: '{count && <span className="badge">{count}</span>}',
-        answer:
-          "The && operator returns its left operand when it is falsy. React renders the number 0, so use count > 0 && <span ...> or a ternary that returns null.",
-      },
-      {
-        id: "bug-mutated-list",
-        title: "Adding an item breaks the list",
-        difficulty: "Core",
-        prompt:
-          "The list state becomes a number after adding an item, and existing items can appear to update unpredictably.",
-        code: "setItems(items.push(newItem));",
-        answer:
-          "Array.push mutates the existing array and returns its new length. Create a new array from the previous state instead: setItems(current => [...current, newItem]).",
-      },
-      {
-        id: "bug-readonly-input",
-        title: "The search field will not accept typing",
-        difficulty: "Core",
-        prompt:
-          "This input displays the query but React warns that it has no change handler. How should it work as a controlled input?",
-        code: "<input value={query} />",
-        answer:
-          "A value prop makes the input controlled. Update the same state from onChange, for example onChange={event => setQuery(event.target.value)}. Use defaultValue only when the input should be uncontrolled.",
-      },
-      {
-        id: "bug-repeating-effect",
-        title: "A request runs after every render",
-        difficulty: "Advanced",
-        prompt:
-          "A component fetches data in an effect with no dependency list. A state update causes another request. What should the effect track?",
-        code: "useEffect(() => { loadResults(query); });",
-        answer:
-          "The effect runs after every commit because it has no dependency list. Include the reactive value it reads, such as [query], and clean up or abort an in-flight request when the query changes or the component unmounts.",
-      },
-    ],
-  },
-  {
-    id: "exercise-feature",
-    number: "02",
-    title: "Create a feature",
-    summary: "Turn product requirements into useful, accessible React behavior.",
-    questions: [
-      {
-        id: "feature-search",
-        title: "Add instant product search",
-        difficulty: "Foundation",
-        prompt:
-          "Filter products as the user types. Matching should ignore letter case and extra spaces.",
-        code: "const visible = products; // add search behavior",
-        answer:
-          "Normalize the query once, then derive the visible list with filter: const term = query.trim().toLowerCase(); const visible = products.filter(product => product.name.toLowerCase().includes(term)).",
-      },
-      {
-        id: "feature-empty-state",
-        title: "Design a useful empty state",
-        difficulty: "Core",
-        prompt:
-          "A discovery page should distinguish a brand-new account from a search that returned no matches.",
-        answer:
-          "Render separate states: when the source collection is empty, explain how to get started; when it has items but the filtered result is empty, say nothing matched and offer a way to clear the search. Keep both messages in the normal document flow.",
-      },
-      {
-        id: "feature-favorites",
-        title: "Add a favorites control",
-        difficulty: "Core",
-        prompt: "Let users save and unsave a product without mutating the existing collection.",
-        code: "setFavorites(favorites); // toggle one product",
-        answer:
-          "Create a new state value in the updater. For an array of IDs: setFavorites(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]). Give the button an accessible name and pressed state.",
-      },
-      {
-        id: "feature-loading",
-        title: "Build resilient loading states",
-        difficulty: "Advanced",
-        prompt: "A remote dashboard needs clear loading, success, empty, and error experiences.",
-        answer:
-          "Model the request state explicitly instead of inferring it from a possibly empty array. Render a loading indicator while pending, the data on success, an empty state for a successful empty result, and a recoverable error with a retry action on failure.",
-      },
-    ],
-  },
-  {
-    id: "exercise-output",
-    number: "03",
-    title: "Guess the output",
-    summary: "Predict what React renders and explain the result before you run the code.",
-    questions: [
-      {
-        id: "output-state-snapshot",
-        title: "Two direct state updates",
-        difficulty: "Foundation",
-        prompt: "After one call to addTwice, what does the UI show and what does the console log?",
-        code: "function addTwice() {\n  setCount(count + 1);\n  setCount(count + 1);\n  console.log(count);\n}",
-        answer:
-          "The UI shows 1 and the console logs 0. Both calls read the count snapshot from the current render, so both queue the replacement value 1; the log also reads that snapshot.",
-      },
-      {
-        id: "output-updater-queue",
-        title: "Queued updater functions",
-        difficulty: "Core",
-        prompt:
-          "Starting from 0, what is the new count after these calls? What does the immediate log print?",
-        code: "setCount(current => current + 1);\nsetCount(current => current + 1);\nconsole.log(count);",
-        answer:
-          "The next render shows 2 because updater functions are applied in sequence to the queued state. The immediate log prints 0, the value captured by the current render.",
-      },
-      {
-        id: "output-conditional-zero",
-        title: "A conditional JSX expression",
-        difficulty: "Core",
-        prompt: "If total is 0, what visible content can this expression produce?",
-        code: "{total && <p>{total} items</p>}",
-        answer:
-          "It can render the text 0. Use total > 0 && <p>...</p> when zero should render nothing, or use a conditional expression that returns null for zero.",
-      },
-      {
-        id: "output-map-return",
-        title: "An arrow function with a block",
-        difficulty: "Advanced",
-        prompt: "Why are no list items rendered by this map?",
-        code: "items.map(item => {\n  <li key={item.id}>{item.name}</li>;\n})",
-        answer:
-          "A function body wrapped in braces needs an explicit return. Without it, each callback returns undefined. Use items.map(item => <li key={item.id}>{item.name}</li>) or add return inside the block.",
-      },
-    ],
-  },
-];
-
-function ExerciseQuestionCard({
-  question,
-  answerVisible,
-  onToggleAnswer,
-}: {
-  question: ExerciseQuestion;
-  answerVisible: boolean;
-  onToggleAnswer: () => void;
-}) {
-  const answerId = `answer-${question.id}`;
-
-  return (
-    <article className="border border-rule bg-sheet p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-serif text-xl tracking-[-.035em] sm:text-2xl">{question.title}</h3>
-        <span className={`${micro} text-[10px] text-vermilion`}>{question.difficulty}</span>
-      </div>
-      <p className="mt-3 text-sm leading-6 text-muted">{question.prompt}</p>
-      {question.code ? (
-        <pre className="mt-4 overflow-x-auto rounded-lg bg-ink p-4 text-xs leading-6 text-[#f3d9bd]">
-          <code>{question.code}</code>
-        </pre>
-      ) : null}
-      <button
-        type="button"
-        aria-expanded={answerVisible}
-        aria-controls={answerId}
-        onClick={onToggleAnswer}
-        className="mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-bold text-vermilion hover:text-deep-red"
-      >
-        {answerVisible ? "Hide answer" : "Show answer"}
-        <Glyph name="down" size={15} />
-      </button>
-      <div
-        id={answerId}
-        role="region"
-        aria-label={`Answer: ${question.title}`}
-        hidden={!answerVisible}
-        className="mt-2 border-l-2 border-vermilion bg-paper/70 px-4 py-3 text-sm leading-6 text-ink"
-      >
-        {question.answer}
-      </div>
-    </article>
-  );
-}
-
-function CodingExercises() {
-  const [visibleAnswers, setVisibleAnswers] = useState<Record<string, boolean>>({});
-
-  function jumpToTopic(id: string) {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function toggleAnswer(id: string) {
-    setVisibleAnswers((current) => ({ ...current, [id]: !current[id] }));
-  }
-
-  return (
-    <main id="main" tabIndex={-1} className="animate-enter">
-      <section className={`${shell} py-12 sm:py-20`}>
-        <p className={`${micro} flex items-center gap-3 text-vermilion`}>
-          <span className="h-px w-7 bg-vermilion" />
-          Practice floor · Coding exercises
-        </p>
-        <div className="mt-6 grid gap-6 md:grid-cols-[1fr_.65fr] md:items-end">
-          <h1 className="max-w-3xl font-serif text-5xl leading-[.98] tracking-[-.065em] sm:text-7xl">
-            Learn it.
-            <br />
-            <em className="font-medium text-vermilion">Prove it.</em>
-          </h1>
-          <p className="max-w-lg text-base leading-7 text-muted sm:text-lg">
-            Original, focused challenges grouped by skill and ordered from foundational to advanced.
-            Try each one before revealing its explanation.
-          </p>
-        </div>
-        <nav aria-label="Exercise topics" className="mt-10 grid gap-3 md:grid-cols-3">
-          {exerciseTopics.map((topic) => (
-            <button
-              type="button"
-              key={topic.id}
-              onClick={() => jumpToTopic(topic.id)}
-              className="group flex min-h-36 flex-col items-start border border-rule bg-sheet p-5 text-left transition-all hover:-translate-y-1 hover:border-vermilion/50 hover:shadow-lg sm:p-6"
-            >
-              <span className="flex w-full items-center justify-between">
-                <span className={`${micro} text-vermilion`}>{topic.number}</span>
-                <span className="text-xs text-muted">{topic.questions.length} questions</span>
-              </span>
-              <span className="mt-4 font-serif text-2xl tracking-[-.04em] group-hover:text-vermilion">
-                {topic.title}
-              </span>
-              <span className="mt-2 text-sm leading-5 text-muted">{topic.summary}</span>
-            </button>
-          ))}
-        </nav>
-      </section>
-
-      {exerciseTopics.map((topic, index) => (
-        <section
-          id={topic.id}
-          key={topic.id}
-          className={`${index % 2 === 0 ? "border-y border-rule bg-[#efe6d5]" : ""} scroll-mt-24 py-12 sm:py-16`}
-        >
-          <div className={shell}>
-            <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className={`${micro} text-vermilion`}>
-                  Topic {topic.number} · {topic.questions.length} questions
-                </p>
-                <h2 className="mt-2 font-serif text-4xl tracking-[-.05em] sm:text-5xl">
-                  {topic.title}
-                </h2>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{topic.summary}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setVisibleAnswers((current) => {
-                    const next = { ...current };
-                    topic.questions.forEach((question) => {
-                      next[question.id] = !topic.questions.every((item) => current[item.id]);
-                    });
-                    return next;
-                  })
-                }
-                className="min-h-10 text-sm font-semibold text-vermilion hover:underline"
-              >
-                {topic.questions.every((question) => visibleAnswers[question.id])
-                  ? "Hide all answers"
-                  : "Show all answers"}
-              </button>
-            </div>
-            <div className="grid gap-3 lg:grid-cols-2">
-              {topic.questions.map((question) => (
-                <ExerciseQuestionCard
-                  key={question.id}
-                  question={question}
-                  answerVisible={Boolean(visibleAnswers[question.id])}
-                  onToggleAnswer={() => toggleAnswer(question.id)}
-                />
-              ))}
-            </div>
-          </div>
-        </section>
-      ))}
-    </main>
   );
 }
 
@@ -1041,6 +1009,7 @@ function Rank({
   return (
     <aside
       aria-label="Training progress"
+      data-tour="curriculum-rank"
       className="self-start border border-rule bg-sheet p-5 sm:p-6 lg:sticky lg:top-6"
     >
       <div className="flex items-center justify-between gap-3">
@@ -1057,7 +1026,7 @@ function Rank({
         </span>
       </div>
       <div
-        className="mt-2 h-2 rounded-sm bg-[#e8dfcd]"
+        className="mt-2 h-2 rounded-sm bg-surface-hi"
         role="progressbar"
         aria-label={next ? `Progress to ${next.name} belt` : "Progress through the final belt"}
         aria-valuenow={progress}
@@ -1065,7 +1034,7 @@ function Rank({
         aria-valuemax={100}
       >
         <div
-          className="h-full rounded-sm bg-vermilion transition-[width] duration-500"
+          className="h-full rounded-sm bg-vermilion-solid transition-[width] duration-500"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -1106,7 +1075,6 @@ function LockedStageDialog({
   completed: Set<string>;
   onClose: () => void;
 }) {
-  const [paymentNotice, setPaymentNotice] = useState("");
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const requirement = getFirstLockedRequirement(stageIndex, completed);
@@ -1133,7 +1101,7 @@ function LockedStageDialog({
   return createPortal(
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 px-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-scrim p-4 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === overlayRef.current) onClose();
       }}
@@ -1145,7 +1113,7 @@ function LockedStageDialog({
         aria-modal="true"
         aria-labelledby="locked-stage-title"
         aria-describedby="locked-stage-description"
-        className="relative w-full max-w-lg border border-rule bg-paper p-7 shadow-xl sm:p-9"
+        className="relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto border border-rule bg-paper p-5 shadow-xl sm:p-9"
       >
         <button
           type="button"
@@ -1179,7 +1147,7 @@ function LockedStageDialog({
             </span>
           </div>
           <div
-            className="relative mt-2 h-2 overflow-hidden rounded-sm bg-[#e8dfcd]"
+            className="relative mt-2 h-2 overflow-hidden rounded-sm bg-surface-hi"
             role="progressbar"
             aria-label={`${requirement.blockingStage.name} progress toward unlock`}
             aria-valuenow={requirement.pct}
@@ -1192,7 +1160,7 @@ function LockedStageDialog({
               style={{ left: `${STAGE_UNLOCK_PERCENT}%` }}
             />
             <div
-              className="h-full rounded-sm bg-vermilion transition-[width] duration-500"
+              className="h-full rounded-sm bg-vermilion-solid transition-[width] duration-500"
               style={{ width: `${requirement.pct}%` }}
             />
           </div>
@@ -1207,16 +1175,15 @@ function LockedStageDialog({
 
         <button
           type="button"
-          onClick={() => setPaymentNotice("Payments are not available yet. No charge was made.")}
-          className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-sm bg-vermilion px-5 text-sm font-bold text-sheet transition-colors hover:bg-deep-red"
+          onClick={() => {
+            onClose();
+            window.location.hash = pricingRoute;
+          }}
+          className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-sm bg-vermilion-solid px-5 text-sm font-bold text-on-accent transition-colors hover:bg-deep-red"
         >
-          Unlock for ₹49 · Coming soon
+          <span className="line-through opacity-75">₹499</span>
+          <span>Unlock for ₹X9 · Reveal offer →</span>
         </button>
-        {paymentNotice && (
-          <p role="status" className="mt-2 text-center text-xs text-muted">
-            {paymentNotice}
-          </p>
-        )}
         <button
           type="button"
           onClick={onClose}
@@ -1235,6 +1202,8 @@ type FilterMode = "all" | "incomplete" | "completed" | "bookmarked";
 function Training({
   completed,
   bookmarked,
+  exerciseXp,
+  unlockAll,
   stage,
   setStage,
   onLockedStage,
@@ -1247,6 +1216,8 @@ function Training({
 }: {
   completed: Set<string>;
   bookmarked: Set<string>;
+  exerciseXp: number;
+  unlockAll: boolean;
   stage: number;
   setStage: (index: number) => void;
   onLockedStage: (index: number) => void;
@@ -1291,7 +1262,7 @@ function Training({
           className="pointer-events-none absolute right-[6%] bottom-[-63%] hidden aspect-square w-72 rounded-full border-[30px] border-vermilion/10 sm:block"
         />
         <p className={`${micro} text-vermilion`}>Training hall / Curriculum</p>
-        <h1 className="mt-3 font-serif text-[clamp(3.5rem,8vw,7rem)] leading-[.94] font-medium tracking-[-.078em]">
+        <h1 className="mt-3 font-serif text-[clamp(2.5rem,9.5vw,7rem)] leading-[.94] font-medium tracking-[-.078em]">
           The belt path.
         </h1>
         <p className="mt-4 max-w-[560px] text-base leading-relaxed text-muted sm:text-lg">
@@ -1303,7 +1274,7 @@ function Training({
       <div className="mt-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_330px] lg:gap-9">
         <div className="lg:order-2">
           <Rank
-            xp={completed.size * XP_PER_LESSON}
+            xp={completed.size * XP_PER_LESSON + exerciseXp}
             done={completed.size}
             bookmarksCount={bookmarked.size}
             resume={resume}
@@ -1313,7 +1284,10 @@ function Training({
 
         <div className="min-w-0 lg:order-1">
           {/* Search & Filter bar styled natively with Dojo borders & typography */}
-          <div className="mb-5 space-y-3 border border-rule bg-sheet p-3.5 sm:p-4">
+          <div
+            data-tour="curriculum-search"
+            className="mb-5 space-y-3 border border-rule bg-sheet p-3.5 sm:p-4"
+          >
             <div className="relative flex items-center">
               <span className="pointer-events-none absolute left-3 text-muted">
                 <Glyph name="search" size={16} />
@@ -1355,7 +1329,7 @@ function Training({
                     aria-pressed={filter === mode}
                     className={`min-h-8 rounded-sm border px-2.5 font-mono text-[11px] font-medium tracking-[.1em] uppercase transition-colors ${
                       filter === mode
-                        ? "border-vermilion bg-vermilion text-sheet"
+                        ? "border-vermilion-solid bg-vermilion-solid text-on-accent"
                         : "border-rule bg-paper text-muted hover:border-vermilion hover:text-vermilion"
                     }`}
                   >
@@ -1395,26 +1369,26 @@ function Training({
                   {filteredResults.map((entry) => {
                     const finished = completed.has(entry.lesson.id);
                     const saved = bookmarked.has(entry.lesson.id);
-                    const unlocked = isStageUnlocked(entry.stageIndex, completed);
+                    const unlocked = unlockAll || isStageUnlocked(entry.stageIndex, completed);
                     const req = unlocked
                       ? null
                       : getFirstLockedRequirement(entry.stageIndex, completed);
                     return (
                       <li
                         key={entry.lesson.id}
-                        className={`flex items-center ${unlocked ? "bg-sheet" : "bg-[#efe6d5]/65"}`}
+                        className={`flex items-center ${unlocked ? "bg-sheet" : "bg-surface-lo/65"}`}
                       >
                         <button
                           type="button"
                           onClick={() => openLesson(entry.lesson.id)}
                           className={`group flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left sm:px-4 ${
-                            unlocked ? "hover:bg-[#f0e5d5]" : "cursor-not-allowed opacity-80"
+                            unlocked ? "hover:bg-surface-hover" : "cursor-not-allowed opacity-80"
                           }`}
                         >
                           <span
                             lang="ja"
                             aria-hidden="true"
-                            className={`grid size-9 shrink-0 place-items-center rounded-sm border border-rule bg-[#f0e6d3] font-jp text-sm ${
+                            className={`grid size-9 shrink-0 place-items-center rounded-sm border border-rule bg-surface-mid font-jp text-sm ${
                               unlocked ? "text-vermilion" : "text-muted"
                             }`}
                           >
@@ -1471,22 +1445,31 @@ function Training({
               )}
             </div>
           ) : (
-            <ol className="divide-y divide-rule border-y border-rule">
+            <ol data-tour="curriculum-stages" className="divide-y divide-rule border-y border-rule">
               {stages.map((item, i) => {
                 const stageCount = getStageLessonCount(item);
                 const stageProg = getStageProgress(i, completed);
                 const doneInStage = stageProg.done;
-                const unlocked = isStageUnlocked(i, completed);
-                const lockReq = unlocked ? null : getFirstLockedRequirement(i, completed);
-                // For locked stages show the blocking stage's progress toward its 80% threshold.
-                // For unlocked stages show this stage's own completion %.
-                const displayProg = !unlocked && lockReq ? lockReq : stageProg;
-                const displayPct = displayProg.pct;
+                const unlocked = unlockAll || isStageUnlocked(i, completed);
+                const prevIndex = i - 1;
+                const prevStage = prevIndex >= 0 ? stages[prevIndex] : null;
+                const prevUnlocked =
+                  prevIndex < 0 ? true : unlockAll || isStageUnlocked(prevIndex, completed);
+                const prevProg = prevIndex >= 0 ? getStageProgress(prevIndex, completed) : null;
+                // Unlocked stages show their own completion %.
+                // Locked stages ONLY show unlock progress when their immediate predecessor is unlocked
+                // (so progress in Stage 2 never leaks into locked Stage 4/5/6).
+                const showPredecessorProgress = !unlocked && prevUnlocked && Boolean(prevProg);
+                const displayPct = unlocked
+                  ? stageProg.pct
+                  : showPredecessorProgress && prevProg
+                    ? prevProg.pct
+                    : 0;
                 const expanded = unlocked && stage === i;
                 return (
                   <li
                     key={item.id}
-                    className={expanded ? "bg-sheet" : !unlocked ? "bg-[#efe6d5]/55" : undefined}
+                    className={expanded ? "bg-sheet" : !unlocked ? "bg-surface-lo/55" : undefined}
                   >
                     <h2>
                       <button
@@ -1506,7 +1489,7 @@ function Training({
                           aria-hidden="true"
                           lang="ja"
                           className={`grid size-11 place-items-center rounded-sm border border-rule font-jp text-xl sm:size-13 ${
-                            unlocked ? "bg-[#f0e6d3] text-vermilion" : "bg-[#e6dcc8] text-muted"
+                            unlocked ? "bg-surface-mid text-vermilion" : "bg-surface-hi text-muted"
                           }`}
                         >
                           {unlocked ? item.kanji : <Glyph name="lock" size={20} />}
@@ -1522,11 +1505,11 @@ function Training({
                               </span>
                             </span>
                             {unlocked ? (
-                              <span className="rounded-[2px] border border-[#3d5f53]/35 bg-[#3d5f53]/10 px-1.5 py-[1px] font-mono text-[10px] font-semibold tracking-[.1em] text-[#3d5f53]">
+                              <span className="rounded-[2px] border border-positive-soft/35 bg-positive-soft/12 px-1.5 py-[1px] font-mono text-[10px] font-semibold tracking-[.1em] text-positive">
                                 {stageProg.complete ? "Complete" : "Unlocked"}
                               </span>
                             ) : (
-                              <span className="rounded-[2px] border border-rule bg-[#e6dcc8] px-1.5 py-[1px] font-mono text-[10px] font-semibold tracking-[.1em] text-muted">
+                              <span className="rounded-[2px] border border-rule bg-surface-hi px-1.5 py-[1px] font-mono text-[10px] font-semibold tracking-[.1em] text-muted">
                                 Locked
                               </span>
                             )}
@@ -1541,7 +1524,7 @@ function Training({
                           {/* Per-section progress bar */}
                           <span className="mt-2 flex max-w-md items-center gap-2.5">
                             <span
-                              className="relative h-1.5 flex-1 overflow-hidden rounded-sm bg-[#e4d9c4]"
+                              className="relative h-1.5 flex-1 overflow-hidden rounded-sm bg-surface-hi"
                               role="progressbar"
                               aria-label={`${item.name} ${unlocked ? "completion" : "unlock progress"}`}
                               aria-valuenow={displayPct}
@@ -1557,18 +1540,18 @@ function Training({
                               )}
                               <span
                                 className={`block h-full rounded-sm transition-[width] duration-500 ${
-                                  unlocked ? "bg-vermilion" : "bg-muted/60"
+                                  unlocked ? "bg-vermilion-solid" : "bg-muted/60"
                                 }`}
                                 style={{ width: `${displayPct}%` }}
                               />
                             </span>
                             <span className="font-mono text-[10px] text-muted">{displayPct}%</span>
                           </span>
-                          {!unlocked && lockReq && (
+                          {!unlocked && prevStage && (
                             <span className="mt-1.5 block text-xs text-muted">
-                              {lockReq.unlockRemaining} more{" "}
-                              {lockReq.unlockRemaining === 1 ? "lesson" : "lessons"} in{" "}
-                              {lockReq.blockingStage.shortName} to reach {STAGE_UNLOCK_PERCENT}%
+                              {showPredecessorProgress && prevProg
+                                ? `${prevProg.unlockRemaining} more ${prevProg.unlockRemaining === 1 ? "lesson" : "lessons"} in ${prevStage.shortName} to reach ${STAGE_UNLOCK_PERCENT}%`
+                                : `Complete ${prevStage.shortName} first to start unlocking ${item.shortName}`}
                             </span>
                           )}
                         </span>
@@ -1601,7 +1584,7 @@ function Training({
                                   aria-expanded={topicOpen}
                                   aria-controls={`topic-${topic.id}`}
                                   onClick={() => toggleTopic(topic.id)}
-                                  className="group flex min-h-14 w-full items-center justify-between gap-3 px-2 py-2.5 text-left transition-colors hover:bg-[#f2e8d7]"
+                                  className="group flex min-h-14 w-full items-center justify-between gap-3 px-2 py-2.5 text-left transition-colors hover:bg-surface-hover"
                                 >
                                   <span className="min-w-0">
                                     <span className={`${micro} block text-[11px] text-vermilion`}>
@@ -1633,7 +1616,7 @@ function Training({
                                         <button
                                           type="button"
                                           onClick={() => openLesson(lesson.id)}
-                                          className="group flex min-h-12 min-w-0 flex-1 items-center gap-3 px-2.5 py-2 text-left text-sm transition-colors hover:bg-[#f0e5d5]"
+                                          className="group flex min-h-12 min-w-0 flex-1 items-center gap-3 px-2.5 py-2 text-left text-sm transition-colors hover:bg-surface-hover"
                                         >
                                           <span className="w-6 shrink-0 font-mono text-xs text-muted">
                                             {finished ? (
@@ -1737,6 +1720,7 @@ export default function Dojo({
   initialProgress: ProgressPayload;
   onSignOut: () => Promise<void>;
 }) {
+  const hasFullAccess = isAdminFreeUser(user.email);
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const [completed, setCompleted] = useState<Set<string>>(() =>
     knownLessons(initialProgress.completedLessonIds),
@@ -1744,6 +1728,26 @@ export default function Dojo({
   const [bookmarked, setBookmarked] = useState<Set<string>>(() =>
     knownLessons(initialProgress.bookmarkedLessonIds),
   );
+  const [solvedExercises, setSolvedExercises] = useState<Set<string>>(() => loadSolvedExercises());
+  const exerciseXp = useMemo(() => calculateExerciseXp(solvedExercises), [solvedExercises]);
+  const totalXp = completed.size * XP_PER_LESSON + exerciseXp;
+
+  const markExerciseSolved = useCallback((questionId: string, difficulty: Difficulty): boolean => {
+    let wasNew = false;
+    setSolvedExercises((prev) => {
+      if (prev.has(questionId)) return prev;
+      wasNew = true;
+      const next = new Set(prev);
+      next.add(questionId);
+      saveSolvedExercises(next);
+      return next;
+    });
+    if (wasNew) {
+      setNotice(`+${getExerciseXp(difficulty)} XP · Exercise ${questionId} solved!`);
+    }
+    return wasNew;
+  }, []);
+
   const [depth, setDepth] = useState<DepthMode>(() => initialProgress.depth);
   const [language, setLanguage] = useState<LanguageMode>(() => initialProgress.language);
   const [stage, setStage] = useState(0);
@@ -1752,8 +1756,23 @@ export default function Dojo({
   );
   const [notice, setNotice] = useState("");
   const [lockedStageIndex, setLockedStageIndex] = useState<number | null>(null);
+  const [lockedExercise, setLockedExercise] = useState<ExerciseQuestion | null>(null);
   const closeLockedStageDialog = useCallback(() => setLockedStageIndex(null), []);
   const skipSave = useRef(true);
+
+  // Avatar image — persisted per user in localStorage
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(() => loadStoredAvatar(user.id));
+
+  const handleAvatarChange = (next: string | null) => {
+    setAvatarUrl(next);
+    try {
+      const key = getAvatarStorageKey(user.id);
+      if (next) localStorage.setItem(key, next);
+      else localStorage.removeItem(key);
+    } catch {
+      setNotice("Could not save avatar image in browser storage.");
+    }
+  };
 
   // Dark mode — persisted in localStorage
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -1794,20 +1813,19 @@ export default function Dojo({
   // Apply belt tint ONLY on the curriculum section via a data attribute on <html>
   // that CSS scopes to [data-belt] .curriculum-tinted
   useEffect(() => {
-    const xp = completed.size * XP_PER_LESSON;
-    const rank = belts.reduce((idx, _belt, i) => (xp >= belts[i].threshold ? i : idx), 0);
+    const rank = belts.reduce((idx, _belt, i) => (totalXp >= belts[i].threshold ? i : idx), 0);
     document.documentElement.setAttribute("data-belt", String(rank));
     return () => {
       document.documentElement.removeAttribute("data-belt");
     };
-  }, [completed]);
+  }, [totalXp]);
 
   useEffect(() => {
     const onHash = () => {
       const next = parseRoute(window.location.hash);
       if (next.view === "lesson") {
         const entry = lessonById.get(next.id);
-        if (entry && !isStageUnlocked(entry.stageIndex, completed)) {
+        if (entry && !hasFullAccess && !isStageUnlocked(entry.stageIndex, completed)) {
           const req = getFirstLockedRequirement(entry.stageIndex, completed);
           setLockedStageIndex(entry.stageIndex);
           setStage(req ? req.blockingStageIndex : 0);
@@ -1829,13 +1847,13 @@ export default function Dojo({
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [completed]);
+  }, [completed, hasFullAccess]);
 
   // Also guard initial direct hash load into a locked lesson
   useEffect(() => {
     if (route.view === "lesson") {
       const entry = lessonById.get(route.id);
-      if (entry && !isStageUnlocked(entry.stageIndex, completed)) {
+      if (entry && !hasFullAccess && !isStageUnlocked(entry.stageIndex, completed)) {
         const req = getFirstLockedRequirement(entry.stageIndex, completed);
         setLockedStageIndex(entry.stageIndex);
         setStage(req ? req.blockingStageIndex : 0);
@@ -1843,7 +1861,7 @@ export default function Dojo({
         setRoute({ view: "curriculum" });
       }
     }
-  }, [route, completed]);
+  }, [route, completed, hasFullAccess]);
 
   useEffect(() => {
     if (route.view === "lesson") {
@@ -1853,6 +1871,11 @@ export default function Dojo({
       document.title = "Curriculum — React Dojo";
     } else if (route.view === "exercises") {
       document.title = "Coding Exercises — React Dojo";
+    } else if (route.view === "exercise") {
+      const ex = exerciseById.get(route.id);
+      document.title = ex ? `${ex.question.title} — Compiler · React Dojo` : "Coding Exercises — React Dojo";
+    } else if (route.view === "pricing") {
+      document.title = "Pricing & Offer — React Dojo";
     } else {
       document.title = "React Dojo — Complete A–Z React Learning Platform";
     }
@@ -1861,7 +1884,7 @@ export default function Dojo({
   const openLesson = (id: string) => {
     const entry = lessonById.get(id);
     if (!entry) return;
-    if (!isStageUnlocked(entry.stageIndex, completed)) {
+    if (!hasFullAccess && !isStageUnlocked(entry.stageIndex, completed)) {
       setLockedStageIndex(entry.stageIndex);
       return;
     }
@@ -1869,14 +1892,14 @@ export default function Dojo({
   };
 
   const backToCurriculum = (targetStage?: number) => {
-    if (typeof targetStage === "number" && isStageUnlocked(targetStage, completed)) {
+    if (typeof targetStage === "number" && (hasFullAccess || isStageUnlocked(targetStage, completed))) {
       setStage(targetStage);
     }
     window.location.hash = curriculumRoute;
   };
 
   const handleSetStage = (index: number) => {
-    if (index >= 0 && !isStageUnlocked(index, completed)) {
+    if (index >= 0 && !hasFullAccess && !isStageUnlocked(index, completed)) {
       setLockedStageIndex(index);
       return;
     }
@@ -1966,31 +1989,74 @@ export default function Dojo({
 
   const resume = () => {
     const nextIncomplete = flatLessons.find(
-      (item) => !completed.has(item.lesson.id) && isStageUnlocked(item.stageIndex, completed),
+      (item) =>
+        !completed.has(item.lesson.id) &&
+        (hasFullAccess || isStageUnlocked(item.stageIndex, completed)),
     );
     openLesson(nextIncomplete ? nextIncomplete.lesson.id : flatLessons[0].lesson.id);
   };
 
+  // Guard direct hash load into a locked paid (Medium/Hard) exercise
+  useEffect(() => {
+    if (route.view === "exercise" && !hasFullAccess) {
+      const entry = exerciseById.get(route.id);
+      if (entry && !isExerciseFree(entry.question.difficulty)) {
+        setLockedExercise(entry.question);
+        window.location.hash = exercisesRoute;
+        setRoute({ view: "exercises" });
+      }
+    }
+  }, [route, hasFullAccess]);
+
   const activeLesson = route.view === "lesson" ? (lessonById.get(route.id) ?? null) : null;
-  const activeUnlocked = activeLesson ? isStageUnlocked(activeLesson.stageIndex, completed) : false;
+  const activeUnlocked = activeLesson
+    ? hasFullAccess || isStageUnlocked(activeLesson.stageIndex, completed)
+    : false;
+  const activeExercise = route.view === "exercise" ? (exerciseById.get(route.id) ?? null) : null;
+  const activeExerciseAllowed = activeExercise
+    ? hasFullAccess || isExerciseFree(activeExercise.question.difficulty)
+    : false;
   const inLearning = route.view !== "home";
 
+  const openExercise = (id: string) => {
+    const entry = exerciseById.get(id);
+    if (!entry) return;
+    if (!hasFullAccess && !isExerciseFree(entry.question.difficulty)) {
+      setLockedExercise(entry.question);
+      return;
+    }
+    window.location.hash = `#/exercises/${encodeURIComponent(id)}`;
+  };
+
+  const currentTourId: TourId =
+    route.view === "curriculum"
+      ? "curriculum"
+      : route.view === "lesson"
+        ? "lesson"
+        : route.view === "exercises"
+          ? "exercises"
+          : route.view === "exercise"
+            ? "exercise"
+            : "intro";
+
   return (
-    <>
+    <TourProvider userId={user.id} currentTourId={currentTourId}>
       <a
         href="#main"
         onClick={(e) => {
           e.preventDefault();
           document.getElementById("main")?.focus();
         }}
-        className="fixed top-2 left-2 z-20 -translate-y-20 bg-ink px-4 py-3 text-sheet focus:translate-y-0"
+        className="fixed top-2 left-2 z-20 -translate-y-20 bg-obsidian px-4 py-3 text-on-obsidian focus:translate-y-0"
       >
         Skip to content
       </a>
       <Header
         route={route}
-        xp={completed.size * XP_PER_LESSON}
+        xp={totalXp}
         email={user.email}
+        avatarUrl={avatarUrl}
+        onAvatarChange={handleAvatarChange}
         darkMode={darkMode}
         onToggleDark={() => setDarkMode((d) => !d)}
         onSignOut={() => {
@@ -2006,6 +2072,7 @@ export default function Dojo({
           bookmarked={bookmarked}
           depth={depth}
           language={language}
+          unlockAll={hasFullAccess}
           onDepthChange={handleDepthChange}
           onLanguageChange={handleLanguageChange}
           onToggleComplete={toggleComplete}
@@ -2017,6 +2084,8 @@ export default function Dojo({
         <Training
           completed={completed}
           bookmarked={bookmarked}
+          exerciseXp={exerciseXp}
+          unlockAll={hasFullAccess}
           stage={stage}
           setStage={handleSetStage}
           onLockedStage={setLockedStageIndex}
@@ -2027,8 +2096,32 @@ export default function Dojo({
           resume={resume}
           notice={notice}
         />
+      ) : route.view === "exercise" && activeExercise && activeExerciseAllowed ? (
+        <ExerciseCompiler
+          topic={activeExercise.topic}
+          question={activeExercise.question}
+          solved={solvedExercises.has(activeExercise.question.id)}
+          darkMode={darkMode}
+          unlockAll={hasFullAccess}
+          onMarkSolved={markExerciseSolved}
+          onBack={() => {
+            window.location.hash = exercisesRoute;
+          }}
+          onOpenExercise={openExercise}
+        />
       ) : route.view === "exercises" ? (
-        <CodingExercises />
+        <CodingExercises
+          solvedIds={solvedExercises}
+          exerciseXp={exerciseXp}
+          unlockAll={hasFullAccess}
+          onSolve={openExercise}
+        />
+      ) : route.view === "pricing" ? (
+        <PricingPage
+          onBack={() => {
+            window.location.hash = curriculumRoute;
+          }}
+        />
       ) : (
         <Landing completed={completed.size} />
       )}
@@ -2039,6 +2132,17 @@ export default function Dojo({
           onClose={closeLockedStageDialog}
         />
       )}
+      {lockedExercise && (
+        <LockedExerciseDialog
+          question={lockedExercise}
+          onClose={() => setLockedExercise(null)}
+          onExploreFree={() => {
+            setLockedExercise(null);
+            window.location.hash = exercisesRoute;
+          }}
+        />
+      )}
+      {hasFullAccess && <AdminLiveBar />}
       <footer className="border-t border-rule">
         <div
           className={`${shell} flex min-h-[76px] flex-wrap items-center justify-between gap-x-5 py-2`}
@@ -2054,6 +2158,6 @@ export default function Dojo({
           </a>
         </div>
       </footer>
-    </>
+    </TourProvider>
   );
 }

@@ -79,12 +79,31 @@ const IMPORTANT_REACT_APIS = new Set([
   "useCallback",
   "useReducer",
   "useRef",
+  "useContext",
+  "useId",
+  "useLayoutEffect",
+  "useInsertionEffect",
+  "useImperativeHandle",
+  "useDeferredValue",
+  "useTransition",
+  "useSyncExternalStore",
+  "useActionState",
+  "useOptimistic",
+  "useFormStatus",
+  "useEffectEvent",
+  "use",
   "createContext",
+  "createPortal",
+  "flushSync",
   "startTransition",
+  "forwardRef",
   "Suspense",
   "StrictMode",
+  "Activity",
   "memo",
   "lazy",
+  "cache",
+  "cacheSignal",
 ]);
 const IMPORTANT_MODULES = new Set(["react", "react-dom", "react-router-dom", "redux"]);
 
@@ -312,6 +331,7 @@ export default function CodeBlock({
   copiedLabel = "Copied",
   copyAriaLabel = "Copy code to clipboard",
   copiedAriaLabel = "Code copied",
+  allowCopy = true,
 }: {
   code: string;
   language?: Language;
@@ -322,6 +342,7 @@ export default function CodeBlock({
   copiedLabel?: string;
   copyAriaLabel?: string;
   copiedAriaLabel?: string;
+  allowCopy?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -377,7 +398,13 @@ export default function CodeBlock({
   };
 
   return (
-    <div className="mt-4 overflow-hidden rounded-sm border border-[#3a423a] bg-[#272e27]">
+    <div
+      className={`mt-4 overflow-hidden rounded-sm border border-[#3a423a] bg-[#272e27] ${allowCopy ? "" : "no-copy select-none"}`}
+      onCopy={allowCopy ? undefined : (e) => e.preventDefault()}
+      onCut={allowCopy ? undefined : (e) => e.preventDefault()}
+      onContextMenu={allowCopy ? undefined : (e) => e.preventDefault()}
+      onDragStart={allowCopy ? undefined : (e) => e.preventDefault()}
+    >
       <div className="flex min-h-9 items-center justify-between gap-3 border-b border-[#3a423a] bg-[#202620] px-3.5 py-1.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="font-mono text-[11px] font-medium tracking-[.14em] uppercase text-[#c7bc9f]">
@@ -387,54 +414,74 @@ export default function CodeBlock({
             <span className="truncate font-mono text-[11px] text-[#9eb09b]">· {title}</span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-sm border border-[#4c564c] px-2.5 font-mono text-[11px] tracking-[.08em] uppercase text-[#f5e8cb] transition-colors hover:border-[#e8ae7d] hover:text-[#e8ae7d]"
-          aria-label={copied ? copiedAriaLabel : copyAriaLabel}
-        >
-          {copied ? (
-            <>
-              <svg
-                aria-hidden="true"
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="m5 12 4 4 10-10" />
-              </svg>
-              {copiedLabel}
-            </>
-          ) : (
-            <>
-              <svg
-                aria-hidden="true"
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="9" y="9" width="13" height="13" rx="1.5" />
-                <path d="M5 15H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5h9.5A1.5 1.5 0 0 1 15 4v1" />
-              </svg>
-              {copyLabel}
-            </>
-          )}
-        </button>
+        {allowCopy ? (
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-sm border border-[#4c564c] px-2.5 font-mono text-[11px] tracking-[.08em] uppercase text-[#f5e8cb] transition-colors hover:border-[#e8ae7d] hover:text-[#e8ae7d]"
+            aria-label={copied ? copiedAriaLabel : copyAriaLabel}
+          >
+            {copied ? (
+              <>
+                <svg
+                  aria-hidden="true"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m5 12 4 4 10-10" />
+                </svg>
+                {copiedLabel}
+              </>
+            ) : (
+              <>
+                <svg
+                  aria-hidden="true"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="9" y="9" width="13" height="13" rx="1.5" />
+                  <path d="M5 15H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5h9.5A1.5 1.5 0 0 1 15 4v1" />
+                </svg>
+                {copyLabel}
+              </>
+            )}
+          </button>
+        ) : (
+          <span className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-sm border border-[#4c564c]/60 px-2 font-mono text-[10px] tracking-[.08em] uppercase text-[#9eb09b]">
+            <svg
+              aria-hidden="true"
+              width="11"
+              height="11"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="5" y="11" width="14" height="10" rx="1.5" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            Protected
+          </span>
+        )}
       </div>
       <pre
         aria-label={ariaLabel}
         tabIndex={0}
-        className="overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-[#f5e8cb]"
+        className={`overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-[#f5e8cb] ${allowCopy ? "" : "select-none"}`}
       >
         <code>{highlighted}</code>
       </pre>

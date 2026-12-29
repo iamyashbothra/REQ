@@ -102,6 +102,10 @@ export const progressSchema = z.object({
 
 export const credentialsSchema = credentials
 
+export const googleAuthSchema = z.object({
+  idToken: z.string().min(50, 'Invalid Google token.').max(4096, 'Invalid Google token.'),
+}).strict()
+
 export function uniqueIds(ids: string[]): string[] {
   return [...new Set(ids)]
 }
