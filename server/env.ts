@@ -75,6 +75,7 @@ export const env = { // You're creating one object containing all your applicati
   appUrl,
   apiPort,
   apiHost,
+  firebaseProjectId: process.env.FIREBASE_PROJECT_ID?.trim() ?? '',
   origins: allowedOrigins(clientUrl),
   cookieSecure: process.env.COOKIE_SECURE
     ? process.env.COOKIE_SECURE === 'true'
