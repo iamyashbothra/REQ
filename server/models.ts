@@ -13,6 +13,8 @@ const userSchema = new Schema(
   { timestamps: true },
 )
 
+userSchema.index({ createdAt: 1 })
+
 const progressSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },

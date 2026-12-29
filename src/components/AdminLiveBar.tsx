@@ -4,7 +4,7 @@ const PING_MS = 30_000;
 
 interface PresenceData {
   live: number;
-  today: number;
+  newUsers: number;
 }
 
 /**
@@ -13,34 +13,32 @@ interface PresenceData {
  * or to other users.
  */
 export default function AdminLiveBar() {
-  const [data, setData] = useState<PresenceData>({ live: 0, today: 0 });
+  const [data, setData] = useState<PresenceData>({ live: 0, newUsers: 0 });
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
-    async function pingAndFetch() {
+    async function fetchCounts() {
       try {
-        await fetch("/api/presence/ping", { method: "POST", credentials: "include" });
-      } catch {
-        /* silent */
-      }
-      try {
-        const res = await fetch("/api/presence", { credentials: "include" });
-        if (!res.ok) return;
+        const res = await fetch("/api/presence", { credentials: "include", cache: "no-store" });
+        if (!res.ok) {
+          if (!cancelled) setVisible(false);
+          return;
+        }
         const json = (await res.json()) as PresenceData;
         if (!cancelled) {
           setData(json);
           setVisible(true);
         }
       } catch {
-        /* silent */
+        if (!cancelled) setVisible(false);
       }
     }
 
-    void pingAndFetch();
+    void fetchCounts();
     const interval = window.setInterval(() => {
-      void pingAndFetch();
+      void fetchCounts();
     }, PING_MS);
 
     return () => {
@@ -53,7 +51,7 @@ export default function AdminLiveBar() {
 
   return (
     <aside
-      aria-label="Admin live visitor count"
+      aria-label="Admin account activity"
       className="fixed right-[max(0.75rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-full border border-rule bg-sheet/95 px-3.5 py-2 shadow-lg backdrop-blur-md sm:right-6 sm:bottom-5 sm:gap-3.5 sm:px-4"
     >
       <div className="flex items-center gap-2">
@@ -85,8 +83,8 @@ export default function AdminLiveBar() {
           <circle cx="9" cy="7" r="4" />
           <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
-        <span className="font-mono text-xs font-semibold text-ink">
-          {data.today.toLocaleString()} <span className="font-normal text-muted">today</span>
+        <span title="Accounts created in the last 24 hours" className="font-mono text-xs font-semibold text-ink">
+          {data.newUsers.toLocaleString()} <span className="font-normal text-muted">new · 24h</span>
         </span>
       </div>
     </aside>

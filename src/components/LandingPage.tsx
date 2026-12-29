@@ -19,7 +19,6 @@ import {
 } from "./story/StoryInteractive";
 
 const micro = "font-mono text-[11px] font-medium tracking-[.16em] uppercase";
-const PING_MS = 30_000;
 
 const CHAPTERS = [
   { id: "story-prologue", kanji: "序", label: "Prologue" },
@@ -31,35 +30,12 @@ const CHAPTERS = [
   { id: "story-gate", kanji: "門", label: "The Gate" },
 ] as const;
 
-/**
- * Keeps sending silent presence heartbeats so the admin-only live visitor badge
- * reflects active readers without displaying any count publicly on the landing page.
- */
-function usePresencePing(): void {
-  useEffect(() => {
-    async function ping() {
-      try {
-        await fetch("/api/presence/ping", { method: "POST", credentials: "include" });
-      } catch {
-        /* silent */
-      }
-    }
-    void ping();
-    const interval = window.setInterval(() => {
-      void ping();
-    }, PING_MS);
-    return () => clearInterval(interval);
-  }, []);
-}
-
 export default function LandingPage({ onEnter }: { onEnter: () => void }) {
   const prefersReducedMotion = useReducedMotion();
   const storyRef = useRef<HTMLDivElement>(null);
   const [activeChapter, setActiveChapter] = useState<string>("story-prologue");
   const [pointerTilt, setPointerTilt] = useState({ x: 0, y: 0 });
   const [entering, setEntering] = useState(false);
-
-  usePresencePing();
 
   // Master scroll progress across the entire continuous documentary
   const { scrollYProgress } = useScroll({

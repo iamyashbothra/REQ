@@ -187,6 +187,10 @@ export async function logout(): Promise<void> {
   csrfToken = null
 }
 
+export async function pingPresence(): Promise<void> {
+  await request('/api/presence/ping', { method: 'POST' })
+}
+
 export async function getProgress(): Promise<ProgressPayload> {
   return request<ProgressPayload>('/api/me/progress')
 }

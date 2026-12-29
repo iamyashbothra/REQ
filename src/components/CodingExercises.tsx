@@ -73,7 +73,7 @@ function QuestionCard({
 
   return (
     <article
-      className={`no-copy flex min-w-0 flex-col border p-5 transition-colors select-none sm:p-6 ${
+      className={`no-copy flex h-full min-w-0 flex-col border p-4 transition-colors select-none sm:p-6 ${
         !free
           ? "border-rule bg-surface-lo/80 opacity-90"
           : solved
@@ -115,10 +115,10 @@ function QuestionCard({
         )}
       </div>
 
-      <h3 className="mt-3 font-serif text-xl leading-tight tracking-[-.035em] text-ink sm:text-2xl">
+      <h3 className="mt-3 [overflow-wrap:anywhere] font-serif text-xl leading-tight tracking-[-.035em] text-ink sm:text-2xl">
         {question.title}
       </h3>
-      <p className="mt-2.5 text-sm leading-6 text-muted">{question.prompt}</p>
+      <p className="mt-2.5 [overflow-wrap:anywhere] text-sm leading-6 text-muted">{question.prompt}</p>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         {question.tags.map((tag) => (
@@ -296,7 +296,7 @@ export default function CodingExercises({
       id="main"
       tabIndex={-1}
       {...blockProps}
-      className="no-copy no-copy-print-hide animate-enter select-none"
+      className="no-copy no-copy-print-hide animate-enter min-w-0 select-none"
     >
       {/* Subtle toast when user attempts to copy protected questions */}
       {copyWarning && (
@@ -313,7 +313,7 @@ export default function CodingExercises({
           <span className="h-px w-6 bg-vermilion sm:w-7" />
           Practice floor · {totalQuestions} senior coding exercises
         </p>
-        <div className="mt-5 grid gap-5 sm:mt-6 sm:gap-6 md:grid-cols-[1fr_.7fr] md:items-end">
+        <div className="mt-5 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 sm:mt-6 sm:gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,.7fr)] md:items-end">
           <h1 className="max-w-3xl font-serif text-[clamp(2.6rem,10vw,4.5rem)] leading-[.98] tracking-[-.065em]">
             Learn it.
             <br />
@@ -353,7 +353,7 @@ export default function CodingExercises({
         <nav
           aria-label="Exercise topics"
           data-tour="exercises-topics"
-          className="mt-10 grid gap-3 md:grid-cols-3"
+          className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3 sm:mt-10 md:grid-cols-3"
         >
           {exerciseTopics.map((topic) => {
             const counts = countByDifficulty(topic.questions);
@@ -365,7 +365,7 @@ export default function CodingExercises({
                 key={topic.id}
                 aria-pressed={active}
                 onClick={() => selectTopic(topic.id)}
-                className={`group flex min-h-40 flex-col items-start border p-5 text-left transition-all sm:p-6 ${
+                className={`group flex min-w-0 flex-col items-start border p-4 text-left transition-all sm:min-h-40 sm:p-6 ${
                   active
                     ? "border-vermilion bg-surface-lo shadow-md"
                     : "border-rule bg-sheet hover:-translate-y-0.5 hover:border-vermilion/50 hover:shadow-lg"
@@ -418,7 +418,7 @@ export default function CodingExercises({
             data-tour="exercises-filters"
             className="mt-7 flex flex-col gap-3 border border-rule bg-sheet p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4"
           >
-            <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0" role="group" aria-label="Filter by difficulty">
+            <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Filter by difficulty">
               {DIFFICULTY_FILTERS.map((level) => {
                 const selected = difficultyFilter === level;
                 const lockedTier = !unlockAll && (level === "Medium" || level === "Hard");
@@ -448,7 +448,7 @@ export default function CodingExercises({
               })}
             </div>
 
-            <div className="relative w-full sm:w-80">
+            <div className="relative w-full min-w-0 sm:w-80 sm:shrink-0">
               <label htmlFor="exercise-search" className="sr-only">
                 Search exercises
               </label>
@@ -507,9 +507,9 @@ export default function CodingExercises({
               </button>
             </div>
           ) : (
-            <div ref={boardRef} className="mt-7 grid gap-4 xl:grid-cols-2">
+            <div ref={boardRef} className="mt-7 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
               {displayedQuestions.map((question) => (
-                <div key={question.id} data-focus-block>
+                <div key={question.id} data-focus-block className="min-w-0">
                   <QuestionCard
                     question={question}
                     topicId={activeTopic.id}

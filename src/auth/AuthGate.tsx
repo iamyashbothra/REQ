@@ -21,6 +21,7 @@ import {
 } from "./api";
 import { getGoogleIdToken } from "./firebase";
 import { clearLegacyProgress, readLegacyProgress } from "./legacyProgress";
+import { useAccountPresence } from "./useAccountPresence";
 
 const emptyProgress = (): ProgressPayload => ({
   completedLessonIds: [],
@@ -38,6 +39,7 @@ type Phase =
 export default function AuthGate() {
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [bootError, setBootError] = useState("");
+  useAccountPresence(phase.name === "ready" ? phase.user.id : undefined);
 
   useEffect(() => {
     try {

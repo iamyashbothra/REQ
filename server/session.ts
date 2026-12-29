@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, clearSessionCookies, setSessionCookies } from './cookies.js'
 import { HttpError } from './httpError.js'
+import { removeLiveSession } from './presence.js'
 import * as store from './redis.js'
 import { randomToken, safeEqual, tokenHash } from './tokens.js'
 
@@ -64,6 +65,7 @@ export async function readSession(req: Request, checkCsrf: boolean): Promise<Aut
 
 export async function destroySession(auth: AuthContext, res: Response): Promise<void> {
   await store.del(`session:${auth.sessionHash}`, `refresh:${auth.refreshHash}`)
+  await removeLiveSession(auth.userId, auth.sessionHash)
   clearSessionCookies(res)
 }
 
@@ -81,5 +83,6 @@ export async function rotateRefresh(req: Request, res: Response): Promise<AuthCo
   }
   if (!/^[a-f0-9]{24}$/i.test(record.userId)) return null
   await store.del(`session:${record.sessionHash}`)
+  await removeLiveSession(record.userId, record.sessionHash)
   return createSession(res, record.userId)
 }

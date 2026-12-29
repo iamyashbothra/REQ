@@ -404,7 +404,7 @@ export default function ExerciseCompiler({
                   {solved ? `Solved · ${xpReward} XP` : `+${xpReward} XP`}
                 </span>
               </div>
-              <h1 className="mt-0.5 truncate font-serif text-lg tracking-[-.025em] text-ink sm:text-xl">
+              <h1 className="mt-0.5 [overflow-wrap:anywhere] font-serif text-lg leading-tight tracking-[-.025em] text-ink sm:text-xl">
                 {question.title}
               </h1>
             </div>
@@ -412,7 +412,7 @@ export default function ExerciseCompiler({
 
           <div
             data-tour="compiler-actions"
-            className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible"
+            className="flex flex-wrap items-center gap-2"
           >
             {!isOutputMode && (
               <button
@@ -456,13 +456,29 @@ export default function ExerciseCompiler({
               {isRunning ? "Scoring…" : "Submit"}
             </button>
           </div>
+          <nav aria-label="Jump to compiler panel" className="grid grid-cols-3 gap-1.5 lg:hidden">
+            {[
+              ["compiler-problem", "Problem"],
+              ["compiler-code", "Editor"],
+              ["compiler-results", "Output"],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => document.getElementById(id)?.scrollIntoView({ block: "start" })}
+                className="min-h-10 rounded-sm border border-rule bg-paper px-2 text-xs font-semibold text-ink"
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
 
       {/* Main split pane */}
-      <div className="mx-auto grid max-w-[1600px] gap-3.5 p-3 sm:gap-4 sm:p-5 lg:grid-cols-[minmax(0,0.96fr)_minmax(0,1.04fr)] lg:items-start">
+      <div className="mx-auto grid min-w-0 max-w-[1600px] grid-cols-[minmax(0,1fr)] gap-3.5 p-3 sm:gap-4 sm:p-5 lg:grid-cols-[minmax(0,0.96fr)_minmax(0,1.04fr)] lg:items-start">
         {/* Left pane: Protected Problem Description & Full Dry-Run Solution */}
-        <section className="no-copy flex min-w-0 select-none flex-col overflow-hidden rounded-lg border border-rule bg-sheet lg:sticky lg:top-[86px] lg:max-h-[calc(100dvh-110px)]">
+        <section id="compiler-problem" className="no-copy flex min-w-0 scroll-mt-24 select-none flex-col overflow-hidden rounded-lg border border-rule bg-sheet lg:sticky lg:top-[86px] lg:max-h-[calc(100dvh-110px)]">
           <div
             role="tablist"
             data-tour="compiler-left-tabs"
@@ -497,7 +513,7 @@ export default function ExerciseCompiler({
             </button>
           </div>
 
-          <div ref={leftPaneScrollRef} className="flex-1 overflow-y-auto p-5 sm:p-6">
+          <div ref={leftPaneScrollRef} className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
             {leftTab === "description" ? (
               <div className="space-y-5">
                 <div>
@@ -776,11 +792,12 @@ export default function ExerciseCompiler({
         <div className="flex min-w-0 flex-col gap-4">
           {/* Code editor card */}
           <section
+            id="compiler-code"
             data-tour="compiler-editor"
-            className="overflow-hidden rounded-lg border border-[#3a423a] bg-[#1f241f]"
+            className="min-w-0 scroll-mt-24 overflow-hidden rounded-lg border border-[#3a423a] bg-[#1f241f]"
           >
-            <div className="no-copy flex min-h-10 select-none items-center justify-between gap-3 border-b border-[#3a423a] bg-[#181c18] px-3.5 py-1.5">
-              <div className="flex items-center gap-2.5">
+            <div className="no-copy flex min-h-10 select-none flex-wrap items-center justify-between gap-2 border-b border-[#3a423a] bg-[#181c18] px-3.5 py-1.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                 <span className="font-mono text-[11px] font-semibold tracking-[.12em] uppercase text-[#e8ae7d]">
                   {isOutputMode ? "Trace.tsx" : "Solution.tsx"}
                 </span>
@@ -797,7 +814,7 @@ export default function ExerciseCompiler({
               {/* Line numbers */}
               <div
                 aria-hidden="true"
-                className="no-copy sticky left-0 z-10 select-none border-r border-[#333b33] bg-[#1a1f1a] px-3 py-3 text-right font-mono text-[12px] leading-[1.65] text-[#6d7c6d]"
+                className="no-copy sticky left-0 z-10 shrink-0 select-none border-r border-[#333b33] bg-[#1a1f1a] px-2 py-3 text-right font-mono text-[12px] leading-[1.65] text-[#6d7c6d] sm:px-3"
               >
                 {Array.from({ length: lineCount }, (_, idx) => (
                   <div key={idx}>{idx + 1}</div>
@@ -808,6 +825,7 @@ export default function ExerciseCompiler({
                 readOnly={isOutputMode}
                 data-allow-copy={isOutputMode ? undefined : "true"}
                 spellCheck={false}
+                wrap="off"
                 autoCapitalize="off"
                 autoComplete="off"
                 autoCorrect="off"
@@ -815,7 +833,7 @@ export default function ExerciseCompiler({
                 onChange={(e) => setCode(e.target.value)}
                 onKeyDown={handleEditorKeyDown}
                 rows={Math.max(12, Math.min(26, code.split("\n").length + 2))}
-                className={`min-w-0 flex-1 resize-y border-0 bg-[#1f241f] p-3 font-mono text-[13px] leading-[1.65] text-[#f5e8cb] caret-[#e8ae7d] focus:outline-none ${
+                className={`min-w-0 flex-1 resize-y overflow-auto border-0 bg-[#1f241f] p-3 font-mono text-[13px] leading-[1.65] whitespace-pre text-[#f5e8cb] caret-[#e8ae7d] focus:outline-none ${
                   isOutputMode ? "no-copy select-none cursor-default" : ""
                 }`}
               />
@@ -845,15 +863,16 @@ export default function ExerciseCompiler({
 
           {/* Output / Test / Preview dock */}
           <section
+            id="compiler-results"
             data-tour="compiler-output"
-            className="no-copy select-none overflow-hidden rounded-lg border border-rule bg-sheet"
+            className="no-copy min-w-0 scroll-mt-24 select-none overflow-hidden rounded-lg border border-rule bg-sheet"
           >
             <div
               role="tablist"
               aria-label="Compiler output tabs"
-              className="no-scrollbar flex flex-nowrap items-center justify-between gap-2 overflow-x-auto border-b border-rule bg-surface-lo px-2 pt-2 sm:flex-wrap"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-surface-lo px-2 pt-2"
             >
-              <div className="flex shrink-0">
+              <div className="flex min-w-0 flex-wrap">
                 {(
                   [
                     ["result", evaluation ? `Result · ${evaluation.score}/100` : "Result & Score"],
@@ -884,7 +903,7 @@ export default function ExerciseCompiler({
               )}
             </div>
 
-            <div className="min-h-[240px] p-4">
+            <div className="min-h-[200px] min-w-0 p-3 sm:min-h-[240px] sm:p-4">
               {isRunning && (
                 <div className="mb-3">
                   <DojoLoader compact label={runPhaseLabel} />
