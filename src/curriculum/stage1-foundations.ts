@@ -27,7 +27,7 @@ export const stage1: Stage = {
           related: ['why-react', 'react-vs-vanilla-js', 'virtual-dom-elements'],
           quick: {
             explanation:
-              'React is a UI library where you write functions that take data (props and state) and return a description of what should appear on screen. When that data changes, React figures out the minimal updates needed to keep the real interface in sync.',
+              'React is a UI library where you write functions that take data (props and state) and return a description of what should appear on screen. When that data changes, React determines the host updates needed to keep the real interface in sync.',
             whatItMeans:
               'Instead of commanding the browser step by step ("create a div, add a class, update this text node"), you describe the target UI for a given state and let React handle the transitions.',
             whyItExists:
@@ -631,6 +631,11 @@ const input = document.querySelector('#todo-input')
 const list = document.querySelector('#todo-list')
 const count = document.querySelector('#todo-count')
 const items = []
+
+if (!(form instanceof HTMLFormElement) ||
+    !(input instanceof HTMLInputElement) || !list || !count) {
+  throw new Error('Todo form elements are missing')
+}
 
 form.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -2221,10 +2226,10 @@ export function Banner({ title }: { title: string }) {
   )
 }
 
-// What the compiler roughly emits:
+// Separate file: what the compiler roughly emits.
 import { jsx as _jsx, jsxs as _jsxs } from 'react/jsx-runtime'
 
-export function Banner({ title }) {
+export function CompiledBanner({ title }: { title: string }) {
   return _jsxs('section', {
     className: 'banner',
     children: [
@@ -3267,7 +3272,7 @@ export function ShareButton({ url }: { url: string }) {
             internals: [
               'React does not attach an onclick listener to every individual DOM node. Instead, it registers one delegated listener per event type on your createRoot container. When a click occurs, React walks the Fiber tree from the target element upward to invoke matching handlers.',
               'The event object e passed into your handler is a SyntheticEvent normalizing browser quirks while exposing the underlying native browser event on e.nativeEvent.',
-              'Event handlers run outside the render phase, so they are free to perform side effects like calling APIs, logging analytics, or calling multiple state setters (which React automatically batches into one single re-render).',
+              'Event handlers run outside the render phase, so they are free to perform side effects like calling APIs, logging analytics, or calling multiple state setters (which React generally batches updates from the same interaction).',
             ],
             examples: [
               {
@@ -3890,7 +3895,7 @@ export function TodoList() {
                 walkthrough: [
                   'Object spread { ...todo, done: !todo.done } creates a fresh object only for the toggled row.',
                   'Untouched todo objects keep their existing references.',
-                  'setTodos always receives a brand-new array reference, so React knows to re-render immediately.',
+                  'setTodos receives a new array reference, so React can schedule an update. The current handler still reads its original snapshot.',
                 ],
               },
             ],

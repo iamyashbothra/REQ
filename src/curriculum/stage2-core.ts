@@ -653,7 +653,7 @@ export function usePrefersReducedMotion(): boolean {
               'Because Effects are strictly for synchronizing with outside systems, React Strict Mode in development intentionally runs mount -> cleanup -> remount once. If an effect breaks when run twice, it is missing proper cleanup logic (such as aborting a fetch or removing an event listener).',
             ],
             internals: [
-              'useEffect is scheduled asynchronously via the Scheduler after the browser paints the committed DOM frame (passive effects). This prevents side effects from blocking visual updates—unlike useLayoutEffect, which runs synchronously before paint.',
+              'useEffect runs after commit. React often lets the browser paint first, but interaction-driven Effects may run before paint. Use useLayoutEffect when a measurement must complete before the browser paints.',
               'React compares each item in the dependency array against the previous render array using Object.is. An empty array [] means zero reactive dependencies, so the effect only starts on mount and cleans up on unmount. Omitting the dependency array entirely re-runs cleanup and setup after every committed render.',
               'During fiber commit, React collects passive effect fibers into a list on the Fiber root. After commit completes, passive cleanups execute first for affected fibers across the tree, and then passive effect setups run. This ordering guarantees that old subscriptions tear down before new ones attach.',
             ],
@@ -807,7 +807,7 @@ useEffect(() => {
               'Synchronizing theme classes or document.title with React state inside the browser document.',
             ],
             performance:
-              'Passive effects run asynchronously after paint, so they do not delay initial frame painting. However, calling setState synchronously inside an effect forces a second render pass and visual flash. If a value can be computed during render, remove the effect entirely.',
+              'Passive Effects often run after paint, but interaction-driven Effects may run before paint. Avoid expensive synchronous work in either case. However, calling setState synchronously inside an effect forces a second render pass and visual flash. If a value can be computed during render, remove the effect entirely.',
             whenToUse: {
               use: [
                 'Synchronizing with browser APIs, network subscriptions, timers, or imperative third-party libraries.',
@@ -2015,7 +2015,7 @@ export function LifecycleTrace({ label }: { label: string }) {
   console.log('1. Render phase (pure):', label, count)
 
   useEffect(() => {
-    console.log('2. Effect setup (after paint):', label, count)
+    console.log('2. Passive Effect setup:', label, count)
     return () => {
       console.log('3. Effect cleanup (before re-sync or unmount):', label, count)
     }
@@ -2040,7 +2040,7 @@ export function LifecycleTrace({ label }: { label: string }) {
             internals: [
               'React builds a work-in-progress Fiber tree during the render phase (reconciliation). Because no visible DOM mutations occur during render, React 19 concurrent features (like Transitions and Suspense) can pause or discard work safely.',
               'Once reconciliation finishes, React executes the commit phase synchronously in three sub-phases: before-mutation (reading snapshots like scroll offset), mutation (inserting/updating/removing DOM nodes and detaching old refs), and layout (attaching new refs and executing useLayoutEffect synchronously before paint).',
-              'Passive effects (useEffect) are scheduled separately after paint so heavy subscriptions or analytics do not stall the browser frame. Cleanups always execute using the previous render closure values before the new setup runs.',
+              'Passive Effects (useEffect) run after commit. React often lets the browser paint first, but the timing can vary, especially for interaction-driven updates. Cleanups always execute using the previous render closure values before the new setup runs.',
             ],
             examples: [
               {
@@ -2072,7 +2072,7 @@ export function MeasuredTooltip({ text }: { text: string }) {
   )
 }`,
                 explanation:
-                  'useLayoutEffect prevents visual flicker when adjusting layout directly from DOM measurements; useEffect handles non-visual side effects after paint.',
+                  'useLayoutEffect prevents visual flicker when adjusting layout directly from DOM measurements; useEffect handles external synchronization after commit, with paint timing dependent on the update.',
                 walkthrough: [
                   'If height were measured inside useEffect, the browser could briefly paint "0px" before jumping to the measured height.',
                   'useLayoutEffect blocks paint briefly—reserve it strictly for DOM layout measurements and scroll/position adjustments.',
@@ -2895,7 +2895,7 @@ export function ReorderableChecklist() {
             whatItMeans:
               'Controlled inputs keep React as the single source of truth on every keystroke; uncontrolled inputs keep the DOM lightweight and read values only when needed (such as form submission).',
             whyItExists:
-              'Instant formatting, conditional submit buttons, and synchronized UI need keystroke-level control, while simple multi-field forms benefit from zero re-render overhead using native FormData and React 19 Form Actions.',
+              'Instant formatting, conditional submit buttons, and synchronized UI need keystroke-level control, while simple multi-field forms can use native FormData and React 19 Form Actions without a state update on every keystroke.',
             whereUsed:
               'Controlled: search boxes, OTP/masking inputs, live character counters, dependent dropdowns. Uncontrolled: long login/settings forms, file inputs (<input type="file">), and Form Action submissions.',
             example: {

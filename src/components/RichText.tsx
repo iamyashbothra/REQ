@@ -1,48 +1,36 @@
 import type { ReactNode } from "react";
 
-const TECHNICAL_TERMS = [
-  "React Server Components",
-  "concurrent rendering",
-  "controlled component",
-  "dependency array",
-  "event handler",
-  "uncontrolled component",
-  "Server Components",
-  "React Context",
-  "React DOM",
-  "React Router",
-  "useCallback",
-  "useEffect",
-  "useMemo",
-  "useReducer",
-  "useState",
-  "automatic batching",
-  "custom hook",
-  "Error Boundary",
-  "state snapshot",
-  "render phase",
-  "commit phase",
-  "virtual DOM",
-  "TypeScript",
-  "JavaScript",
-  "reconciliation",
-  "memoization",
-  "hydration",
-  "Suspense",
-  "Scheduler",
-  "StrictMode",
-  "Fiber",
-  "React",
-  "Redux",
-  "Zustand",
-  "JSX",
+// Match longer phrases first so a concept receives one annotation.
+export const TECHNICAL_TERMS = [
+  "React Server Components", "useSyncExternalStore", "useImperativeHandle",
+  "useInsertionEffect", "useLayoutEffect", "useDeferredValue", "useEffectEvent",
+  "useActionState", "useOptimistic", "startTransition", "useTransition",
+  "useCallback", "useReducer", "useContext", "useEffect", "useMemo", "useState",
+  "useRef", "useId", "hydrateRoot", "createRoot", "flushSync",
+  "concurrent rendering", "controlled component", "uncontrolled component",
+  "dependency array", "event handler", "state snapshot", "render phase", "commit phase",
+  "automatic batching", "custom hook", "Error Boundary", "Server Components",
+  "React Context", "React DOM", "React Router", "virtual DOM", "external store",
+  "request cancellation", "hydration mismatch", "structural sharing", "query key",
+  "reconciliation", "memoization", "hydration", "Suspense", "StrictMode", "Fiber",
+  "TypeScript", "JavaScript", "React", "Redux", "Zustand", "JSX", "ARIA",
 ];
 const technicalTermPattern = new RegExp(
-  `\\b(?:${TECHNICAL_TERMS.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .sort((a, b) => b.length - a.length)
-    .join("|")})\\b`,
+  `\\b(?:${[...TECHNICAL_TERMS].sort((a, b) => b.length - a.length)
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`,
   "gi",
 );
+
+// Choose a reproducible subset of term occurrences. Repeated terms stay readable
+// without turning a dense technical paragraph into a block of accent color.
+function annotateTerm(text: string, start: number) {
+  let hash = 2166136261;
+  const seed = `${text}:${start}`;
+  for (let i = 0; i < seed.length; i++) {
+    hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
+  }
+  return (hash >>> 0) % 100 < 25;
+}
 
 /**
  * Lightweight inline formatter for lesson prose supporting:
@@ -53,25 +41,36 @@ const technicalTermPattern = new RegExp(
  */
 export default function RichText({
   text,
-  highlightKeywords = false,
+  highlightKeywords = true,
   sentenceBlocks = false,
 }: {
   text: string;
   highlightKeywords?: boolean;
   sentenceBlocks?: boolean;
 }) {
-  const sentences =
-    sentenceBlocks && typeof Intl.Segmenter !== "undefined"
-      ? Array.from(new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(text))
-          .map(({ segment }) => segment.trim())
-          .filter(Boolean)
-      : [text];
+  let blocks = [text];
+  if (sentenceBlocks && typeof Intl.Segmenter !== "undefined") {
+    const sentences = Array.from(
+      new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(text),
+      ({ segment }) => segment.trim(),
+    ).filter(Boolean);
+    blocks = [];
+    let current = "";
+    for (const sentence of sentences) {
+      if (current && (current + " " + sentence).split(/\s+/).length > 55) {
+        blocks.push(current);
+        current = "";
+      }
+      current = current ? current + " " + sentence : sentence;
+    }
+    if (current) blocks.push(current);
+  }
 
   return (
     <>
-      {sentences.map((sentence, index) => (
+      {blocks.map((sentence, index) => (
         <span key={index} className={sentenceBlocks ? "reading-sentence" : undefined}>
-          {renderInlineText(sentence, highlightKeywords, sentenceBlocks)}
+          {renderInlineText(sentence, highlightKeywords)}
         </span>
       ))}
     </>
@@ -81,7 +80,6 @@ export default function RichText({
 function renderInlineText(
   text: string,
   highlightKeywords: boolean,
-  pencilAnnotations: boolean,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
   const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
@@ -91,14 +89,14 @@ function renderInlineText(
   for (const match of text.matchAll(pattern)) {
     const start = match.index ?? 0;
     if (start > lastIndex) {
-      nodes.push(...renderPlainText(text.slice(lastIndex, start), pencilAnnotations, lastIndex));
+      nodes.push(...renderPlainText(text.slice(lastIndex, start), highlightKeywords, lastIndex));
     }
     const token = match[0];
     if (token.startsWith("`") && token.endsWith("`")) {
       nodes.push(
         <code
           key={key++}
-          className="richtext-inline-code pencil-underline rounded-[2px] border border-rule/70 bg-inline-code px-1.5 py-[1px] font-mono text-[0.88em] text-ink"
+          className={`richtext-inline-code rounded-[2px] bg-inline-code px-1.5 py-[1px] font-mono text-[0.88em] ${highlightKeywords && TECHNICAL_TERMS.some(term => term.toLowerCase() === token.slice(1, -1).toLowerCase()) && annotateTerm(text, start) ? "belt-keyword" : "text-ink"}`}
         >
           {token.slice(1, -1)}
         </code>,
@@ -106,18 +104,9 @@ function renderInlineText(
     } else if (token.startsWith("**") && token.endsWith("**")) {
       const inner = token.slice(2, -2).replace(/`/g, "");
       nodes.push(
-        highlightKeywords ? (
-          <mark
-            key={key++}
-            className="richtext-keyword pencil-underline rounded-[2px] border-b border-vermilion/60 bg-vermilion/15 px-1 py-[1px] font-bold text-keyword"
-          >
-            {inner}
-          </mark>
-        ) : (
-          <strong key={key++} className="richtext-keyword pencil-underline font-bold text-ink">
-            {inner}
-          </strong>
-        ),
+        <strong key={key++} className="font-semibold text-ink">
+          {renderPlainText(inner, highlightKeywords, start)}
+        </strong>,
       );
     } else if (token.startsWith("*") && token.endsWith("*")) {
       nodes.push(
@@ -132,7 +121,7 @@ function renderInlineText(
   }
 
   if (lastIndex < text.length) {
-    nodes.push(...renderPlainText(text.slice(lastIndex), pencilAnnotations, lastIndex));
+    nodes.push(...renderPlainText(text.slice(lastIndex), highlightKeywords, lastIndex));
   }
 
   return nodes;
@@ -140,10 +129,10 @@ function renderInlineText(
 
 function renderPlainText(
   text: string,
-  pencilAnnotations: boolean,
+  highlightKeywords: boolean,
   sourceOffset: number,
 ): ReactNode[] {
-  if (!pencilAnnotations) return [text];
+  if (!highlightKeywords) return [text];
 
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
@@ -151,9 +140,9 @@ function renderPlainText(
     const start = match.index ?? 0;
     if (start > lastIndex) nodes.push(text.slice(lastIndex, start));
     nodes.push(
-      <span className="pencil-underline" key={`pencil-${sourceOffset + start}`}>
-        {match[0]}
-      </span>,
+      annotateTerm(text, start) ? (
+        <span className="belt-keyword" key={`term-${sourceOffset + start}`}>{match[0]}</span>
+      ) : match[0],
     );
     lastIndex = start + match[0].length;
   }

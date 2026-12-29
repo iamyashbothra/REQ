@@ -127,7 +127,7 @@ function inspectNode(node: unknown) {
               },
               {
                 title: 'Assuming Virtual DOM is always faster than vanilla DOM',
-                why: 'A surgical `el.textContent = count` update is always faster than reconciling a component tree. React optimizes for *predictable, maintainable updates at scale*—keeping typical changes fast without manual DOM bookkeeping.',
+                why: 'A direct text update can be cheaper for one known node. Compare complete interactions when several views depend on the same state; the cost includes maintaining their consistency.',
               },
             ],
             bestPractices: [
@@ -203,12 +203,16 @@ function inspectNode(node: unknown) {
               title: 'Type change destroys state; same type updates in place',
               language: 'tsx',
               code: `// Different wrapper type (div vs section) => full remount, state lost!
-return isCompact
-  ? <div><Counter /></div>
-  : <section><Counter /></section>;
+function ChangingType({ isCompact }: { isCompact: boolean }) {
+  return isCompact
+    ? <div><Counter /></div>
+    : <section><Counter /></section>;
+}
 
-// Same wrapper type, different prop => DOM node & Counter state preserved!
-return <div className={isCompact ? 'compact' : 'spacious'}><Counter /></div>;`,
+// Same wrapper type, different prop: Counter can retain its state.
+function StableType({ isCompact }: { isCompact: boolean }) {
+  return <div className={isCompact ? 'compact' : 'spacious'}><Counter /></div>;
+}`,
               explanation:
                 'React compares elements position-by-position. Changing `<div>` to `<section>` unmounts `<Counter />` and resets all its hooks and DOM focus.',
             },
@@ -508,7 +512,7 @@ Commit Phase (synchronous, atomic):
           related: ['layout-insertion-effects', 'concurrent-rendering', 'profiling-flamegraphs'],
           quick: {
             explanation:
-              'Every React update moves through three stages: **Render** (pure calculation, interruptible), **Commit** (synchronous DOM updates + layout effects), and **Passive Effects** (`useEffect` runs asynchronously after the browser paints).',
+              'React calculates a tree during **render**, then applies host changes and layout Effects during **commit**. Passive Effects run after commit. Their timing relative to paint can vary.',
             whatItMeans:
               'Calling a component function is NOT the same as painting pixels. DOM mutations happen in one atomic burst after rendering succeeds.',
             whyItExists:
@@ -647,7 +651,7 @@ export function ClampedTooltip({ anchorLeft, text }: { anchorLeft: number; text:
             ],
             insights: [
               'Notice React flips the order on *unmount*: `useLayoutEffect` cleanup executes while the DOM node is still attached (so you can read scroll position), whereas `useEffect` runs asynchronously after the commit.',
-              'In React 19, `useLayoutEffect` triggers *before* paint just like React 18, and React batches discrete user events even across promises and timeouts.',
+              'In React 19, `useLayoutEffect` triggers *before* paint just like React 18, and Modern roots can batch updates within asynchronous callbacks. Separate intentional events and separate tasks can still produce distinct commits.',
             ],
           },
           docs: [
@@ -719,7 +723,7 @@ export function TabSwitcher({ renderHeavyTab }: { renderHeavyTab: (tab: string) 
               'One critical requirement of concurrency is **pure rendering**. Because a transition render may start, read props, pause for 30ms, and get discarded or restarted with newer state, mutating external variables or DOM nodes during render causes **tearing** (different parts of the same screen displaying contradictory versions of data).',
             ],
             internals: [
-              'Scheduler splits rendering into ~5ms slices using a `MessageChannel` macrotask (avoiding `setTimeout`’s 4ms clamping). At the end of each Fiber unit, React checks `shouldYieldToHost()`. If the deadline elapsed, it returns control to the browser so paint and user input run immediately.',
+              'The Scheduler can yield between units of eligible render work. The time slice and host scheduling mechanism are implementation details. A yield gives the browser an opportunity to handle input or paint; it does not guarantee either happens immediately.',
               'When an urgent update (e.g., clicking a button) interrupts an in-progress Transition render, React saves the transition’s lane bit on the root, discards the incomplete `workInProgress` tree, renders and commits the urgent update immediately, and then re-runs the paused transition against the *updated* base state.',
               'To prevent stale UI flashes, React also avoids hiding already-visible content behind a `<Suspense>` fallback during a transition—keeping the current screen interactive while showing `isPending` indicators instead.',
             ],
@@ -736,7 +740,7 @@ With startTransition (interruptible):
                 explanation:
                   'Concurrency cuts *input latency* dramatically—even when total CPU work for a single screen stays the same.',
                 walkthrough: [
-                  'During Tab A’s transition, React yields roughly every 5ms.',
+                  'During Tab A’s transition, React can yield between units of render work when the scheduler requests it.',
                   'The click on Tab B preempts Tab A cleanly with zero stale flash.',
                 ],
               },
@@ -779,7 +783,7 @@ const handleChange = (nextQuery: string) => {
               'Powering React Router / Next.js non-blocking route transitions that preserve the old page until the new screen is ready.',
             ],
             performance:
-              'React’s time slicing targets 5ms chunks so browsers comfortably hit 60fps (16.6ms) and keep Interaction to Next Paint (INP) comfortably under 200ms.',
+              'Scheduler may yield during eligible render work, but its slice length is an implementation detail. Long JavaScript functions and commit work can still block input and paint; measure interaction latency on representative devices.',
             whenToUse: {
               use: [
                 'Heavy tab switches, search filters, charts, and Suspense-driven route transitions.',
@@ -868,7 +872,7 @@ export function SaveButton({ onSave }: { onSave: () => Promise<void> }) {
           },
           deep: {
             overview: [
-              'In React 18, `startTransition` only accepted synchronous callbacks containing state setters. **React 19** expanded Transitions into **Actions**: passing an `async` function tracks the entire asynchronous operation, holding `isPending = true` from start until the final awaited promise resolves, batching subsequent state updates, and coordinating cleanly with `useOptimistic`.',
+              'In React 18, `startTransition` only accepted synchronous callbacks containing state setters. **React 19** expanded Transitions into **Actions**: passing an `async` function tracks the entire asynchronous operation, holding `isPending = true` from start until the final awaited promise resolves, coordinating with `useOptimistic`. State setters after an await currently need a nested `startTransition` to mark them as transitions.',
               'For **synchronous CPU-heavy renders** (like re-filtering 10,000 rows or switching to a heavy chart tab), `startTransition` tags the state update with a `TransitionLane` so React yields to urgent clicks/keystrokes and seamlessly interrupts outdated work.',
               'Try the live sandbox below: typing updates the input immediately while filtering 1,800 records runs inside `startTransition` with an accurate `isPending` indicator.',
             ],
@@ -1829,11 +1833,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 title: 'When NOT to use useCallback (plain DOM elements)',
                 language: 'tsx',
                 code: `// Unnecessary: <button> is a native host element, NOT memoized!
-const onClick = useCallback(() => setOpen(true), []);
-return <button onClick={onClick}>Open</button>;
+import { useState } from 'react';
 
-// Simpler, cleaner, and actually slightly faster:
-return <button onClick={() => setOpen(true)}>Open</button>;`,
+export function Disclosure() {
+  const [open, setOpen] = useState(false);
+  return <button aria-expanded={open} onClick={() => setOpen(true)}>Open</button>;
+}
+// A native button does not benefit from a memoized callback by itself.`,
                 explanation:
                   'Host elements (`<button>`, `<div>`) do not bail out on callback identity; caching the handler adds hook allocation overhead for zero gain.',
                 walkthrough: [
@@ -1916,19 +1922,15 @@ return <button onClick={() => setOpen(true)}>Open</button>;`,
             whereUsed:
               'Modern React 18/19 Vite, Next.js, and React Native apps opting into automatic optimization.',
             example: {
-              title: 'Enabling babel-plugin-react-compiler in Vite',
+              title: 'Enabling React Compiler with Vite 8',
               language: 'ts',
               code: `import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
 
+// Install @rolldown/plugin-babel and babel-plugin-react-compiler as dev dependencies.
 export default defineConfig({
-  plugins: [
-    react({
-      babel: {
-        plugins: ['babel-plugin-react-compiler'],
-      },
-    }),
-  ],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
 });`,
               explanation:
                 'With the plugin active, plain components written following the Rules of React automatically receive fine-grained value and JSX memoization.',
@@ -1955,7 +1957,7 @@ function Greeting({ name }: { name: string }) {
 }
 
 // Conceptually what React Compiler emits:
-function Greeting({ name }: { name: string }) {
+function CompiledGreeting({ name }: { name: string }) {
   const $ = _c(2);
   let t0;
   if ($[0] !== name) {
@@ -2052,7 +2054,7 @@ function Greeting({ name }: { name: string }) {
           related: ['use-effect-event', 'memory-leaks-debugging'],
           quick: {
             explanation:
-              'React provides three effect hooks that differ solely in *when* they fire: `useInsertionEffect` (before DOM mutations/reads, for CSS-in-JS), `useLayoutEffect` (after DOM mutation, *before* paint, for layout measurement), and `useEffect` (after paint, for almost everything else).',
+              'The effect hooks serve different contracts. Use `useInsertionEffect` for CSS-in-JS style insertion, `useLayoutEffect` for measurements before paint, and `useEffect` for most external synchronization. Passive Effects can run before paint for some interactions.',
             whatItMeans:
               '99% of application code belongs in `useEffect`. Reach for `useLayoutEffect` only to prevent visual flicker; leave `useInsertionEffect` to CSS-in-JS library authors.',
             whyItExists:
@@ -2079,7 +2081,7 @@ function Greeting({ name }: { name: string }) {
               '`useInsertionEffect` is intentionally restricted: it fires *before* layout effects and *before* DOM refs are attached, and cannot call `setState`. Its sole design purpose is letting CSS-in-JS libraries (like Emotion or styled-components) inject `<style>` rules before `useLayoutEffect` triggers browser layout recalculation.',
             ],
             internals: [
-              'During the Mutation sub-phase, React executes `useInsertionEffect` cleanups and callbacks first, then mutates/attaches DOM refs, then executes `useLayoutEffect` cleanups on unmounted/changed nodes. During the Layout sub-phase, it executes `useLayoutEffect` callbacks synchronously. Passive `useEffect` hooks are queued onto Scheduler at Normal priority to flush after paint.',
+              'Insertion Effects run during commit before layout Effects. Their timing relative to DOM mutations is not guaranteed, and refs are not attached yet. Layout Effect setup runs before paint. Passive Effect timing can vary, so avoid relying on a fixed paint boundary.',
               'On the **server** (SSR), none of these three effect hooks execute. React prints a warning if `useLayoutEffect` renders on the server—avoiding it either by keeping SSR-safe fallback layouts or guarding client-only measurement behind `useEffect` / `useSyncExternalStore`.',
             ],
             examples: [
@@ -2166,7 +2168,7 @@ export function useDynamicRule(key: string, cssText: string) {
             interviewQuestions: [
               {
                 q: 'Explain the exact execution order of useInsertionEffect, useLayoutEffect, and useEffect.',
-                a: 'After DOM updates commit: `useInsertionEffect` runs first (before refs attach, ideal for injecting `<style>` tags). Then refs attach and `useLayoutEffect` runs synchronously before the browser paints. Finally, after paint, `useEffect` runs asynchronously.',
+                a: 'Insertion Effects run before layout Effects, with refs not yet attached. Layout Effects run before paint. Passive Effects often run after paint, but interaction-driven Effects may run earlier.',
               },
               {
                 q: 'Why does React warn when useLayoutEffect is used during SSR?',
@@ -2557,6 +2559,7 @@ export function TextField({ label, ref }: InputProps) {
   return (
     <div
       ref={node => {
+        if (!node) return;
         const observer = new ResizeObserver(([entry]) => {
           onResize(entry.contentRect.width);
         });

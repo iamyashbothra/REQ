@@ -46,7 +46,7 @@ export function ChapterLiveLab() {
   return (
     <section
       id="story-practice"
-      className="relative mx-auto w-full max-w-[1280px] border-t border-rule pr-4 pl-8 py-16 sm:px-9 sm:py-28 lg:px-14"
+      className="relative mx-auto w-full max-w-[1280px] border-t border-rule px-4 py-14 sm:px-9 sm:py-28 lg:px-14"
     >
       <div className="mb-10 max-w-2xl">
         <p className={`${micro} flex items-center gap-3 text-vermilion`}>
@@ -221,7 +221,7 @@ export function ChapterAscent() {
       id="story-ascent"
       className="relative border-y border-rule bg-surface-lo/80 py-20 sm:py-28"
     >
-      <div className="mx-auto w-full max-w-[1280px] pr-4 pl-8 sm:px-9 lg:px-14">
+      <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-9 lg:px-14">
         <div className="max-w-2xl">
           <p className={`${micro} flex items-center gap-3 text-vermilion`}>
             <span className="h-px w-7 bg-vermilion" /> Chapter IV · 道 The Ascent
@@ -335,7 +335,7 @@ export function ChapterCraft() {
   return (
     <section
       id="story-craft"
-      className="relative mx-auto w-full max-w-[1280px] pr-4 pl-8 py-16 sm:px-9 sm:py-28 lg:px-14"
+      className="relative mx-auto w-full max-w-[1280px] px-4 py-14 sm:px-9 sm:py-28 lg:px-14"
     >
       <div className="grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:items-center">
         <div>

@@ -127,7 +127,7 @@ export default function LandingPage({ onEnter }: { onEnter: () => void }) {
     <MotionConfig reducedMotion="user">
       <div
         ref={storyRef}
-        className={`relative overflow-x-clip bg-paper text-ink transition-opacity duration-300 ${
+        className={`dojo-landing relative overflow-x-clip bg-paper text-ink transition-opacity duration-300 ${
           entering ? "opacity-0" : "opacity-100"
         }`}
       >
@@ -207,7 +207,7 @@ export default function LandingPage({ onEnter }: { onEnter: () => void }) {
             id="story-prologue"
             onPointerMove={handlePointerMove}
             onPointerLeave={() => setPointerTilt({ x: 0, y: 0 })}
-            className="dojo-home-hero relative mx-auto grid min-h-[100dvh] w-full max-w-[1320px] items-center gap-8 pr-4 pl-8 pt-20 pb-14 sm:px-9 sm:pt-24 lg:grid-cols-[0.88fr_1.12fr] lg:gap-12 lg:px-14 landscape:grid-cols-[0.9fr_1.1fr]"
+            className="dojo-home-hero relative mx-auto grid min-h-[100dvh] w-full max-w-[1320px] items-center gap-8 px-4 pt-20 pb-14 sm:px-9 sm:pt-24 lg:grid-cols-[0.88fr_1.12fr] lg:gap-12 lg:px-14"
           >
             <motion.div
               style={{ y: heroTextY, opacity: heroOpacity }}

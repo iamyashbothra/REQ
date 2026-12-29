@@ -1,8 +1,80 @@
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, useIsPresent } from "motion/react";
 import { EngineerMindSketch, TutorialLoopSketch } from "./StorySketches";
 
 const micro = "font-mono text-[11px] font-medium tracking-[.16em] uppercase";
+
+type Lens = "tutorial" | "engineer";
+
+const MOBILE_LENSES = {
+  tutorial: {
+    eyebrow: "Without a mental model",
+    title: "The copy-and-hope loop",
+    steps: ["Watch", "Copy", "Forget", "Re-search"],
+    points: [
+      "Remembers hook syntax for a day, forgets why it re-renders tomorrow.",
+      "Gets stuck the moment requirements drift outside the video.",
+      "Freezes when an interviewer asks “what happens inside Fiber?”",
+    ],
+    caption: "“Ten hours of watching gives you familiarity. Familiarity evaporates the second you hit a bug nobody recorded.”",
+  },
+  engineer: {
+    eyebrow: "The React Dojo transformation",
+    title: "Thinking from first principles",
+    steps: ["State", "Render", "Commit"],
+    points: [
+      "Sees each render as a snapshot and understands how React reconciles the tree.",
+      "Debugs stale closures, batching, and race conditions from logic.",
+      "Explains trade-offs clearly under pressure.",
+    ],
+    caption: "“One concept understood from the inside replaces a hundred tutorials memorized from the outside.”",
+  },
+} as const;
+
+function AshText({ text, tone = "ink" }: { text: string; tone?: "ink" | "muted" | "accent" }) {
+  return (
+    <span className={`mobile-ash-text mobile-ash-text--${tone}`}>
+      {text}
+      <span aria-hidden="true" className="mobile-ash-grain">{text}</span>
+    </span>
+  );
+}
+
+function MobileLensPanel({ lens, animate }: { lens: Lens; animate: boolean }) {
+  const present = useIsPresent();
+  const content = MOBILE_LENSES[lens];
+  return (
+    <motion.div
+      className={`mobile-ash-panel ${present ? (animate ? "is-entering" : "") : "is-leaving"}`}
+      exit={{ opacity: [1, 1] }}
+      transition={{ duration: 0.22 }}
+    >
+      <p className={micro}><AshText text={content.eyebrow} tone="accent" /></p>
+      <h3 className="mt-2 font-serif text-2xl leading-tight tracking-[-.04em]">
+        <AshText text={content.title} />
+      </h3>
+      <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] uppercase">
+        {content.steps.map((step, index) => (
+          <span key={step} className="inline-flex items-center gap-2">
+            {index > 0 && <span aria-hidden="true" className="text-muted">→</span>}
+            <AshText text={step} tone="muted" />
+          </span>
+        ))}
+      </p>
+      <ul className="mt-5 space-y-3 text-sm leading-6">
+        {content.points.map((point) => (
+          <li key={point} className="flex gap-2.5">
+            <span aria-hidden="true" className="shrink-0 text-vermilion">{lens === "tutorial" ? "×" : "→"}</span>
+            <AshText text={point} tone="muted" />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-5 border-l-2 border-vermilion/60 pl-4 font-serif text-base italic leading-relaxed">
+        <AshText text={content.caption} />
+      </p>
+    </motion.div>
+  );
+}
 
 /**
  * Chapter I: The Tutorial Trap vs. The Engineer's Mind
@@ -10,12 +82,25 @@ const micro = "font-mono text-[11px] font-medium tracking-[.16em] uppercase";
  * and how deep conceptual models unlock real engineering independence.
  */
 export function ChapterTransformation() {
-  const [lens, setLens] = useState<"tutorial" | "engineer">("engineer");
+  const [lens, setLens] = useState<Lens>(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches
+      ? "tutorial"
+      : "engineer",
+  );
+  const [hasSwitched, setHasSwitched] = useState(false);
+
+  function selectLens(next: Lens) {
+    if (next !== lens) {
+      setHasSwitched(true);
+      setLens(next);
+    }
+  }
+
 
   return (
     <section
       id="story-trap"
-      className="relative mx-auto w-full max-w-[1280px] pr-4 pl-8 py-16 sm:px-9 sm:py-28 lg:px-14"
+      className="relative mx-auto w-full max-w-[1280px] px-4 py-14 sm:px-9 sm:py-28 lg:px-14"
     >
       <div className="mb-10 max-w-2xl sm:mb-14">
         <p className={`${micro} flex items-center gap-3 text-vermilion`}>
@@ -34,16 +119,24 @@ export function ChapterTransformation() {
         <div
           role="tablist"
           aria-label="Compare learning approaches"
-          className="mt-7 inline-flex rounded-full border border-rule bg-surface-lo p-1"
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const next = event.key === "Home" ? "tutorial" : event.key === "End" ? "engineer" :
+              lens === "tutorial" ? "engineer" : "tutorial";
+            selectLens(next);
+            event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[next === "tutorial" ? 0 : 1]?.focus();
+          }}
+          className="comparison-tabs mt-6 inline-flex max-w-full rounded-full border border-rule bg-surface-lo p-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={lens === "tutorial"}
-            onClick={() => setLens("tutorial")}
+            onClick={() => selectLens("tutorial")}
             className={`min-h-9 rounded-full px-4 text-xs font-bold tracking-[.06em] uppercase transition-colors ${
               lens === "tutorial"
-                ? "bg-sheet text-ink shadow-sm"
+                ? "bg-sheet text-ink shadow-sm max-md:bg-transparent max-md:shadow-none max-md:text-vermilion"
                 : "text-muted hover:text-ink"
             }`}
           >
@@ -53,10 +146,10 @@ export function ChapterTransformation() {
             type="button"
             role="tab"
             aria-selected={lens === "engineer"}
-            onClick={() => setLens("engineer")}
+            onClick={() => selectLens("engineer")}
             className={`min-h-9 rounded-full px-4 text-xs font-bold tracking-[.06em] uppercase transition-colors ${
               lens === "engineer"
-                ? "bg-vermilion-solid text-on-accent shadow-sm"
+                ? "bg-vermilion-solid text-on-accent shadow-sm max-md:bg-transparent max-md:text-vermilion max-md:shadow-none"
                 : "text-muted hover:text-ink"
             }`}
           >
@@ -65,25 +158,45 @@ export function ChapterTransformation() {
         </div>
       </div>
 
-      {/* Editorial split canvas — visually morphs contrast based on active lens */}
-      <div className="grid gap-8 border-t border-rule pt-10 lg:grid-cols-2 lg:gap-12">
+      <div className="comparison-mobile border-t border-rule pt-6 md:hidden" role="tabpanel" aria-label={lens === "tutorial" ? "Passive Tutorial" : "Engineer's Mind"}>
+        <AnimatePresence mode="wait" initial={false}>
+          <MobileLensPanel key={lens} lens={lens} animate={hasSwitched} />
+        </AnimatePresence>
+      </div>
+
+      {/* Desktop comparison keeps both views visible. */}
+      <div className="hidden gap-8 border-t border-rule pt-10 md:grid lg:grid-cols-2 lg:gap-12">
         {/* Left: Passive Loop */}
         <div
           onClick={() => setLens("tutorial")}
           className={`group cursor-pointer border-l-2 pl-5 transition-all duration-500 sm:pl-7 ${
             lens === "tutorial"
-              ? "border-ink opacity-100"
+              ? "border-ink opacity-100 max-sm:border-vermilion"
               : "border-rule opacity-55 hover:opacity-80"
           }`}
         >
-          <p className={`${micro} text-muted`}>Without a mental model</p>
-          <h3 className="mt-2 font-serif text-2xl tracking-[-.04em] text-ink sm:text-3xl">
+          <p
+            className={`${micro} transition-colors max-sm:duration-500 ${
+              lens === "tutorial" ? "text-vermilion" : "text-muted"
+            }`}
+          >
+            Without a mental model
+          </p>
+          <h3
+            className={`mt-2 font-serif text-2xl tracking-[-.04em] transition-colors max-sm:duration-500 sm:text-3xl ${
+              lens === "tutorial" ? "text-vermilion" : "text-ink"
+            }`}
+          >
             The copy-and-hope loop
           </h3>
           <div className="my-6">
             <TutorialLoopSketch active={lens === "tutorial"} />
           </div>
-          <ul className="space-y-2.5 text-sm leading-6 text-muted">
+          <ul
+            className={`space-y-2.5 text-sm leading-6 transition-colors max-sm:duration-500 ${
+              lens === "tutorial" ? "text-ink/90" : "text-muted"
+            }`}
+          >
             <li className="flex gap-2.5">
               <span className="font-mono text-xs opacity-60">×</span>
               <span>Remembers hook syntax for a day, forgets why it re-renders tomorrow.</span>
@@ -105,17 +218,31 @@ export function ChapterTransformation() {
           className={`group cursor-pointer border-l-2 pl-5 transition-all duration-500 sm:pl-7 ${
             lens === "engineer"
               ? "border-vermilion opacity-100"
-              : "border-rule opacity-60 hover:opacity-85"
+              : "border-rule opacity-55 hover:opacity-80"
           }`}
         >
-          <p className={`${micro} text-vermilion`}>The React Dojo transformation</p>
-          <h3 className="mt-2 font-serif text-2xl tracking-[-.04em] text-ink sm:text-3xl">
+          <p
+            className={`${micro} transition-colors max-sm:duration-500 ${
+              lens === "engineer" ? "text-vermilion" : "text-muted"
+            }`}
+          >
+            The React Dojo transformation
+          </p>
+          <h3
+            className={`mt-2 font-serif text-2xl tracking-[-.04em] transition-colors max-sm:duration-500 sm:text-3xl ${
+              lens === "engineer" ? "text-vermilion" : "text-ink"
+            }`}
+          >
             Thinking from first principles
           </h3>
           <div className="my-6">
             <EngineerMindSketch active={lens === "engineer"} />
           </div>
-          <ul className="space-y-2.5 text-sm leading-6 text-ink/90">
+          <ul
+            className={`space-y-2.5 text-sm leading-6 transition-colors max-sm:duration-500 ${
+              lens === "engineer" ? "text-ink/90" : "text-muted"
+            }`}
+          >
             <li className="flex gap-2.5">
               <span className="font-mono text-xs font-bold text-vermilion">→</span>
               <span>Sees every component as a pure snapshot tied to a predictable Fiber tree.</span>
@@ -140,7 +267,7 @@ export function ChapterTransformation() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.28 }}
-          className="mt-10 max-w-2xl border-l-2 border-vermilion/60 pl-4 font-serif text-lg italic text-ink/85 sm:mt-12 sm:text-xl"
+          className="mt-10 hidden max-w-2xl border-l-2 border-vermilion/60 pl-4 font-serif text-lg italic text-ink/85 md:block sm:mt-12 sm:text-xl"
         >
           {lens === "tutorial"
             ? "“Ten hours of watching gives you familiarity. Familiarity evaporates the second you hit a bug nobody recorded.”"
@@ -171,7 +298,7 @@ setCount((prev) => prev + 1);`,
 // queue: (0 => 1) -> (1 => 2) -> (2 => 3)
 // Object.is(prev, next) decides whether to bail out.`,
     insight:
-      "State is a snapshot per render pass. During commit, React processes the fiber's circular update queue sequentially — invoking updater functions with the accumulator rather than the closed-over render variable.",
+      "State is a snapshot per render. While rendering, React processes queued updates and passes each updater the pending value. The commit applies the resulting UI changes.",
   },
   interview: {
     kanji: "試",
@@ -199,10 +326,10 @@ export function ChapterDepthLayers() {
   return (
     <section
       id="story-depth"
-      className="relative mx-auto w-full max-w-[1280px] border-t border-rule pr-4 pl-8 py-16 sm:px-9 sm:py-28 lg:px-14"
+      className="relative mx-auto w-full max-w-[1280px] border-t border-rule px-4 py-16 sm:px-9 sm:py-28 lg:px-14"
     >
-      <div className="grid gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:items-center lg:gap-16">
-        <div>
+      <div className="grid min-w-0 gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:items-center lg:gap-16">
+        <div className="min-w-0">
           <p className={`${micro} flex items-center gap-3 text-vermilion`}>
             <span className="h-px w-7 bg-vermilion" /> Chapter II · 深 Depth
           </p>
@@ -258,7 +385,7 @@ export function ChapterDepthLayers() {
         </div>
 
         {/* Layered floating paper plate */}
-        <div className="relative">
+        <div className="relative min-w-0">
           {/* Background offset parchment sheets for tactile depth */}
           <div
             aria-hidden="true"
@@ -282,7 +409,7 @@ export function ChapterDepthLayers() {
                 <h3 className="mt-3 font-serif text-2xl tracking-[-.04em] text-ink sm:text-3xl">
                   {current.title}
                 </h3>
-                <pre className="mt-5 overflow-x-auto rounded-md border border-[#3a423a] bg-[#1f241f] p-4 font-mono text-[12px] leading-relaxed text-[#f5e8cb] sm:text-[13px]">
+                <pre className="mt-5 max-w-full overflow-x-auto rounded-md border border-[#3a423a] bg-[#1f241f] p-4 font-mono text-[12px] leading-relaxed text-[#f5e8cb] sm:text-[13px]">
                   <code>{current.code}</code>
                 </pre>
                 <p className="mt-5 border-l-2 border-vermilion pl-4 text-sm leading-7 text-ink/90 sm:text-[15px]">

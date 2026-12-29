@@ -312,7 +312,7 @@ function Header({
 
   return (
     <header
-      className="sticky top-0 z-30 border-b border-rule/70 backdrop-blur-md"
+      className="dojo-app-header sticky top-0 z-30 border-b border-rule/70 backdrop-blur-md"
       style={{ background: "color-mix(in srgb, var(--color-paper) 88%, transparent)" }}
     >
       <div
@@ -327,7 +327,7 @@ function Header({
         <nav
           aria-label="Main navigation"
           data-tour="header-nav"
-          className="no-scrollbar order-3 flex min-h-10 w-full items-center gap-5 overflow-x-auto border-t border-rule/50 whitespace-nowrap sm:order-2 sm:min-h-11 sm:w-auto sm:gap-8 sm:border-t-0"
+          className="dojo-main-nav no-scrollbar order-3 flex min-h-10 w-full items-center gap-5 overflow-x-auto border-t border-rule/50 whitespace-nowrap sm:order-2 sm:min-h-11 sm:w-auto sm:gap-8 sm:border-t-0"
         >
           <a
             className={`flex min-h-10 shrink-0 items-center text-sm hover:text-vermilion sm:min-h-11 ${
@@ -358,7 +358,8 @@ function Header({
             }
             href={exercisesRoute}
           >
-            Coding Exercises
+            <span className="sm:hidden">Exercises</span>
+            <span className="hidden sm:inline">Coding Exercises</span>
           </a>
           <a
             className={`flex min-h-10 shrink-0 items-center gap-1.5 text-sm hover:text-vermilion sm:min-h-11 ${
@@ -368,7 +369,7 @@ function Header({
             href={pricingRoute}
           >
             Pricing
-            <span className="rounded-sm bg-vermilion/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-vermilion">
+            <span className="hidden rounded-sm bg-vermilion/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-vermilion sm:inline">
               ₹X9
             </span>
           </a>
@@ -657,9 +658,9 @@ function Landing({ completed }: { completed: number }) {
 
   return (
     <MotionConfig reducedMotion="user">
-      <main ref={rootRef} id="main" tabIndex={-1} className="animate-enter">
+      <main ref={rootRef} id="main" tabIndex={-1} className="dojo-dashboard-home animate-enter">
         <section
-          className={`${shell} scroll-reveal dojo-home-hero relative isolate grid items-center gap-8 overflow-hidden pt-8 pb-12 sm:pt-20 sm:pb-20 lg:min-h-[680px] lg:grid-cols-[.88fr_1.12fr] lg:gap-[5.4%] landscape:grid-cols-[.9fr_1.1fr]`}
+          className={`${shell} scroll-reveal dojo-home-hero relative isolate grid items-center gap-8 overflow-hidden pt-8 pb-12 sm:pt-20 sm:pb-20 lg:min-h-[680px] lg:grid-cols-[.88fr_1.12fr] lg:gap-[5.4%]`}
         >
           <motion.div
             className="relative z-10 py-2 sm:py-4 lg:py-8"
@@ -685,7 +686,7 @@ function Landing({ completed }: { completed: number }) {
               </a>
               <span className={`${micro} text-muted`}>A–Z curriculum</span>
             </div>
-            <div className="mt-9 flex flex-wrap gap-x-8 gap-y-3 border-t border-rule/80 pt-5 sm:mt-12">
+            <div className="mt-9 grid grid-cols-3 gap-x-2 gap-y-3 border-t border-rule/80 pt-5 sm:mt-12 sm:flex sm:gap-x-8">
               {[
                 [String(stages.length).padStart(2, "0"), "training stages"],
                 [String(TOTAL_TOPICS).padStart(2, "0"), "focused topics"],
@@ -846,7 +847,7 @@ function Landing({ completed }: { completed: number }) {
                 role="img"
                 aria-label={`Three-dimensional bar chart showing lessons per stage: ${stages.map((stage) => `${stage.shortName}, ${getStageLessonCount(stage)} lessons`).join("; ")}`}
               >
-                {stages.map((stage) => {
+                {stages.map((stage, index) => {
                   const count = getStageLessonCount(stage);
                   const height = 42 + Math.round((count / maxStageLessons) * 112);
                   return (
@@ -857,6 +858,8 @@ function Landing({ completed }: { completed: number }) {
                           {
                             height: `${height}px`,
                             backgroundColor: stage.beltColor,
+                            "--bar-share": count / maxStageLessons,
+                            "--bar-ink": index === 0 ? "#232823" : "#fff",
                           } as CSSProperties
                         }
                       >

@@ -9,6 +9,7 @@ import {
 } from "../curriculum/unlock";
 import type { FlatLesson } from "../curriculum/types";
 import CodeBlock from "./CodeBlock";
+import FieldCheck from "./FieldCheck";
 import InteractiveLab from "./InteractiveLabs";
 import LessonQuiz from "./LessonQuiz";
 import RichText from "./RichText";
@@ -179,6 +180,9 @@ export default function LessonView({
   onBackToCurriculum: (stageIndex?: number) => void;
 }) {
   const { lesson, topic, stage, stageIndex, globalIndex } = entry;
+  const deepExamples = [lesson.quick.example, ...lesson.deep.examples].filter(
+    (example, index, all) => all.findIndex((item) => item.code === example.code) === index,
+  );
   const ext = getLessonExtension(lesson.id);
   const isHi = language === "hi" && Boolean(ext);
   const isDone = completed.has(lesson.id);
@@ -490,7 +494,7 @@ export default function LessonView({
           }
           className={`min-w-0 lg:max-w-[850px] ${depth === "deep" ? "lesson-deep-content" : ""}`}
         >
-          {depth === "deep" && !isHi && (
+          {depth === "deep" && (
             <ReadingNavigation
               sections={readingSections}
               progress={readingProgress}
@@ -566,6 +570,8 @@ export default function LessonView({
                 </p>
               </section>
 
+              <FieldCheck key={lesson.id} lessonId={lesson.id} hinglish={isHi} showDecision />
+
               {!isHi && lesson.interactive && (
                 <InteractiveLab key={lesson.id} id={lesson.interactive} />
               )}
@@ -625,20 +631,22 @@ export default function LessonView({
                   </h2>
                 </div>
                 {isHi && ext && (
+                  <p className="text-sm leading-relaxed text-muted">
+                    Hinglish summaries accompany the full English technical reference below.
+                  </p>
+                )}
+                {isHi && ext && (
                   <div className="rounded-xl border border-vermilion/25 bg-vermilion/10 p-4 text-sm leading-relaxed text-ink">
                     <p className={`${micro} mb-2 text-vermilion`}>Hinglish me saar</p>
                     <RichText text={ext.hinglish.deepOverview} highlightKeywords sentenceBlocks />
                   </div>
                 )}
-                {!isHi &&
-                  lesson.deep.overview.map((paragraph, i) => (
-                    <article key={i} className="reading-prose-card">
-                      <p className={`${micro} mb-2 text-muted`}>Core idea {pad(i + 1)}</p>
-                      <p className="text-[15px] leading-7 text-ink/90 sm:text-base">
-                        <RichText text={paragraph} highlightKeywords sentenceBlocks />
-                      </p>
-                    </article>
+                {lesson.deep.overview.map((paragraph, i) => (
+                    <p key={i} className="max-w-[72ch] text-[15px] leading-7 text-ink/90 sm:text-base">
+                      <RichText text={paragraph} highlightKeywords sentenceBlocks />
+                    </p>
                   ))}
+                <FieldCheck key={lesson.id} lessonId={lesson.id} hinglish={isHi} showDecision />
               </section>
 
               {/* How it works internally */}
@@ -666,8 +674,7 @@ export default function LessonView({
                       />
                     </div>
                   )}
-                  {!isHi &&
-                    lesson.deep.internals.map((paragraph, i) => (
+                  {lesson.deep.internals.map((paragraph, i) => (
                       <article
                         key={i}
                         className="grid gap-3 rounded-lg border border-rule/80 bg-sheet/80 p-4 sm:grid-cols-[2rem_1fr] sm:gap-4"
@@ -697,7 +704,7 @@ export default function LessonView({
                     {copy("Annotated code walkthroughs", "Code ke saath udaharan")}
                   </h2>
                 </div>
-                {lesson.deep.examples.map((ex, idx) => (
+                {deepExamples.map((ex, idx) => (
                   <article key={idx} className="reading-prose-card">
                     <p className={`${micro} mb-2 text-muted`}>
                       {copy(`Example ${pad(idx + 1)}`, `Udaharan ${pad(idx + 1)}`)}
@@ -705,11 +712,9 @@ export default function LessonView({
                     <h3 className="font-serif text-xl tracking-[-.03em] text-ink">
                       {isHi ? `Code udaharan ${pad(idx + 1)}` : ex.title}
                     </h3>
-                    {!isHi && (
-                      <p className="mt-2 text-sm leading-7 text-muted">
-                        <RichText text={ex.explanation} highlightKeywords sentenceBlocks />
-                      </p>
-                    )}
+                    <p className="mt-2 text-sm leading-7 text-muted">
+                      <RichText text={ex.explanation} highlightKeywords sentenceBlocks />
+                    </p>
                     <CodeBlock
                       {...codeCopyProps}
                       code={ex.code}
@@ -718,7 +723,7 @@ export default function LessonView({
                       ariaLabel={isHi ? `Code udaharan ${pad(idx + 1)}` : "Code example"}
                       pencilAnnotations
                     />
-                    {!isHi && ex.walkthrough && ex.walkthrough.length > 0 && (
+                    {ex.walkthrough && ex.walkthrough.length > 0 && (
                       <ol className="mt-4 grid gap-2 sm:grid-cols-2">
                         {ex.walkthrough.map((step, si) => (
                           <li
@@ -744,7 +749,7 @@ export default function LessonView({
               )}
 
               {/* Common Mistakes */}
-              {!isHi && (
+              {(
                 <section
                   id="reading-mistakes"
                   data-reading-section
@@ -800,7 +805,7 @@ export default function LessonView({
               )}
 
               {/* Best Practices & Real-World */}
-              {!isHi && (
+              {(
                 <section
                   id="reading-practices"
                   data-reading-section
@@ -850,7 +855,7 @@ export default function LessonView({
                     <RichText text={ext.hinglish.performanceNote} sentenceBlocks />
                   </p>
                 )}
-                {!isHi && (
+                {(
                   <p className="text-sm leading-7 text-ink sm:text-[15px]">
                     <RichText text={lesson.deep.performance} highlightKeywords sentenceBlocks />
                   </p>
@@ -858,7 +863,7 @@ export default function LessonView({
               </section>
 
               {/* When to use / avoid */}
-              {!isHi && (
+              {(
                 <section
                   id="reading-when-to-use"
                   data-reading-section
@@ -895,8 +900,7 @@ export default function LessonView({
                 </section>
               )}
 
-              {!isHi &&
-                lesson.deep.practiceScenarios &&
+              {lesson.deep.practiceScenarios &&
                 lesson.deep.practiceScenarios.length > 0 && (
                   <section
                     id="reading-scenarios"
@@ -951,7 +955,7 @@ export default function LessonView({
                 )}
 
               {/* Interview Questions */}
-              {!isHi && (
+              {(
                 <section
                   id="reading-interview"
                   data-reading-section
@@ -997,7 +1001,7 @@ export default function LessonView({
               )}
 
               {/* Advanced Engineering Insights */}
-              {!isHi && (
+              {(
                 <section id="reading-insights" data-reading-section className="scroll-mt-28">
                   <details className="group reading-disclosure">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 [&::-webkit-details-marker]:hidden">
@@ -1056,6 +1060,8 @@ export default function LessonView({
                 </p>
               </section>
 
+              <FieldCheck key={lesson.id} lessonId={lesson.id} hinglish={isHi} />
+
               {/* Primary Structured Interview Cards (with Keywords, Follow-ups, Advanced Answer) */}
               {ext && ext.interview.length > 0 && (
                 <section className="space-y-6">
@@ -1064,11 +1070,9 @@ export default function LessonView({
                       <p className={`${micro} text-vermilion`}>
                         {copy(`Featured Question ${pad(idx + 1)}`, `Jawab ${pad(idx + 1)}`)}
                       </p>
-                      {!isHi && (
-                        <h3 className="mt-1.5 font-serif text-2xl leading-snug tracking-[-.03em] text-ink">
-                          <RichText text={card.question} />
-                        </h3>
-                      )}
+                      <h3 className="mt-1.5 font-serif text-2xl leading-snug tracking-[-.03em] text-ink">
+                        <RichText text={card.question} />
+                      </h3>
 
                       <div className="mt-4 border-l-2 border-vermilion bg-paper p-4">
                         <p className={`${micro} mb-1.5 text-vermilion`}>
@@ -1149,7 +1153,7 @@ export default function LessonView({
               )}
 
               {/* Additional Practice Questions from Core Lesson */}
-              {!isHi && lesson.deep.interviewQuestions.length > 0 && (
+              {lesson.deep.interviewQuestions.length > 0 && (
                 <section className="space-y-3">
                   <div>
                     <p className={`${micro} text-vermilion`}>Additional practice prompts</p>

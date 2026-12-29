@@ -92,7 +92,7 @@ export function useCartDispatch() {
               'The defining architectural move is separating the **read** channel (`StateContext`) from the **write** channel (`DispatchContext`), and wrapping both behind guarded custom hooks (`useCartState`, `useCartDispatch`). Consumers never import raw context objects, and missing providers fail loudly with an actionable error.',
             ],
             internals: [
-              'React guarantees that the `dispatch` function returned by `useReducer` has a stable reference identity across every re-render of the provider component. Passing `dispatch` as the value of `CartDispatchContext` means React’s `Object.is` comparison on that context value always returns `true`, so components that only call `useCartDispatch()` never re-render when `state` updates.',
+              'React guarantees that the `dispatch` function returned by `useReducer` has a stable reference identity across every re-render of the provider component. Passing `dispatch` as the value of `CartDispatchContext` means React’s `Object.is` comparison on that context value always returns `true`, so components that only call `useCartDispatch()` receive no context-triggered update from a state change. Their parents or their own state can still cause a render.',
               'By contrast, every component that reads `CartStateContext` re-renders whenever the reducer returns a new state reference, regardless of whether the specific field that component displays actually changed. React Context does not have built-in selector subscriptions—if `state` is a large object that updates at 60fps or holds unrelated slices, broad context reads will cause cascading renders.',
               'In React 19, the `use(Context)` API can be called conditionally (unlike `useContext`), and `<Context value={...}>` replaces `<Context.Provider value={...}>`. Combined with TypeScript discriminated unions for actions, the compiler exhaustively verifies that every action branch is handled and carries the right payload shape.',
             ],
@@ -167,7 +167,7 @@ export function useFilterDispatch() {
                   'Notice how domain invariants live inside `filterReducer`: changing `query` or `status` atomically resets `page` back to `1`, making stale out-of-bounds pagination impossible.',
                 walkthrough: [
                   'The third argument to `useReducer` lazily initializes state from `initialQuery` only on mount, avoiding object allocation on every re-render.',
-                  'State and dispatch are split into separate contexts so a “Reset” button calling `useFilterDispatch()` never re-renders while the user types.',
+                  'State and dispatch are split into separate contexts so a “Reset” button calling `useFilterDispatch()` avoids state-context notifications while the user types.',
                   'Domain invariants (resetting `page: 1` when filters change) live in the reducer rather than duplicated across event handlers.',
                   'Exported hooks encapsulate `use(...)` and narrow `null` away once, keeping consumer components free of null checks.',
                 ],
@@ -262,7 +262,7 @@ return (
             interviewQuestions: [
               {
                 q: 'Why split `state` and `dispatch` into two separate contexts instead of one `{ state, dispatch }` value?',
-                a: 'Because `dispatch` from `useReducer` has a guaranteed stable identity across renders. With two contexts, write-only consumers (like “Add” or “Reset” buttons) never re-render when `state` changes, whereas a combined object creates a new reference on every state update and re-renders every consumer.',
+                a: 'Because `dispatch` from `useReducer` has a guaranteed stable identity across renders. With two contexts, write-only consumers (like “Add” or “Reset” buttons) avoid context-triggered renders when `state` changes, whereas a combined object creates a new reference on every state update and re-renders every consumer.',
               },
               {
                 q: 'How does Reducer + Context compare to Zustand for medium-sized React apps?',
@@ -2015,7 +2015,7 @@ export function UserProfile({ userId }: { userId: string }) {
               'While production apps should usually reach for **TanStack Query** or **React Router loaders** (which handle cancellation, caching, deduplication, and retries automatically), understanding `AbortController` + `ignore` flags is essential both for low-level hooks and for debugging async flows in React.',
             ],
             internals: [
-              'Calling `controller.abort()` rejects an in-flight `fetch()` promise immediately with a `DOMException` whose `name` is `"AbortError"` (or custom `signal.reason` if provided) and tells the browser to terminate the underlying HTTP stream. However, there is still a tiny microtask window *after* headers/JSON parsing finishes where `await res.json()` has already resolved right as cleanup runs—that’s why checking `if (!ignore)` immediately before calling `setState` guarantees absolute safety.',
+              'Calling `controller.abort()` signals cancellation to an in-flight `fetch()` with a `DOMException` whose `name` is `"AbortError"` (or custom `signal.reason` if provided) and tells the browser to terminate the underlying HTTP stream. However, there is still a tiny microtask window *after* headers/JSON parsing finishes where `await res.json()` has already resolved right as cleanup runs—that’s why checking `if (!ignore)` immediately before calling `setState` guarantees absolute safety.',
               'Always check `if (controller.signal.aborted)` rather than only `err.name === "AbortError"`, because custom abort reasons (`controller.abort(new Error("timeout"))`) throw the custom reason instead of a `DOMException`.',
               'Remember that `useEffect` callbacks themselves **cannot be `async` functions** (`useEffect(async () => ...)` returns a Promise instead of a cleanup function, which React ignores and flags in TypeScript). Define an inner `async function load()` and invoke it inside the effect.',
             ],
@@ -2536,21 +2536,26 @@ function isRetryable(err: unknown): boolean {
   if (err instanceof DOMException && err.name === 'AbortError') {
     return false // caller explicitly cancelled
   }
-  // Network failure or TimeoutError
-  return true
+  // fetch commonly reports network failures as TypeError.
+  return err instanceof TypeError ||
+    (err instanceof DOMException && err.name === 'TimeoutError')
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    const id = setTimeout(resolve, ms)
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(id)
-        reject(signal.reason)
-      },
-      { once: true },
-    )
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(id)
+      reject(signal?.reason)
+    }
+    const id = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
   })
 }
 
@@ -2558,8 +2563,12 @@ export async function withRetry<T>(
   fn: () => Promise<T>,
   { maxAttempts = 3, baseDelayMs = 300, signal }: { maxAttempts?: number; baseDelayMs?: number; signal?: AbortSignal } = {},
 ): Promise<T> {
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+    throw new RangeError('maxAttempts must be a positive integer')
+  }
   let lastError: unknown
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    signal?.throwIfAborted()
     try {
       return await fn()
     } catch (err) {
@@ -2575,7 +2584,7 @@ export async function withRetry<T>(
   throw lastError
 }`,
                 explanation:
-                  'This retry helper refuses to retry client 4xx errors or caller-aborted requests, aborts the backoff timer immediately if the user navigates away, and adds random jitter to prevent thundering herds.',
+                  'The helper retries selected transient statuses and network or timeout failures. Pass the caller signal to both fetch and this helper so cancellation stops the request and its backoff.',
                 walkthrough: [
                   'Only `408`, `429`, `5xx`, and transient network/timeout errors qualify for retry.',
                   'Passing `signal` into `sleep()` ensures unmounting a component doesn’t leave zombie retry timers alive.',
@@ -2597,7 +2606,7 @@ export function getUserErrorMessage(error: unknown): string {
     if (error.status === 404) return 'The requested item could not be found.'
     if (error.status === 429) return 'Too many requests. Please wait a moment and try again.'
     if (error.status >= 500) return 'Something went wrong on our side. Please retry shortly.'
-    return error.message
+    return 'The request could not be completed. Please try again.'
   }
   return 'Network error. Check your connection and try again.'
 }`,

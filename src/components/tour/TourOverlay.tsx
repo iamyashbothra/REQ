@@ -49,7 +49,7 @@ export default function TourOverlay({
   const step: TourStep | undefined = tour.steps[stepIndex];
   const [rect, setRect] = useState<Rect | null>(null);
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
-  const touchStartX = useRef<number | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const isMobile = vp.w < 640 || vp.h < 520;
   const isLast = singleFeatureMode || stepIndex === tour.steps.length - 1;
@@ -68,21 +68,26 @@ export default function TourOverlay({
     const el = document.querySelector(step.target);
     if (el instanceof HTMLElement) {
       const r = el.getBoundingClientRect();
-      const topSafe = isMobile ? 28 : 84;
-      const bottomSafe = isMobile ? Math.min(265, window.innerHeight * 0.46) : 96;
+      const topSafe = isMobile
+        ? Math.max(12, document.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 8
+        : 84;
+      const bottomSafe = isMobile ? window.innerHeight * 0.54 : 96;
       const needsScroll = r.top < topSafe || r.bottom > window.innerHeight - bottomSafe;
       if (needsScroll) {
         const computed = window.getComputedStyle(el);
         const isStickyHeader =
-          Boolean(el.closest("header")) || computed.position === "fixed" || computed.position === "sticky";
+          Boolean(el.closest("header")) ||
+          computed.position === "fixed" ||
+          computed.position === "sticky";
         if (!isStickyHeader) {
-          el.scrollIntoView({
-            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-              ? "auto"
-              : "smooth",
-            block: "center",
-            inline: "nearest",
-          });
+          const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth";
+          if (isMobile) {
+            window.scrollBy({ top: r.top - topSafe, behavior });
+          } else {
+            el.scrollIntoView({ behavior, block: "center", inline: "nearest" });
+          }
         }
       }
     }
@@ -120,15 +125,18 @@ export default function TourOverlay({
   }, [isLast, onClose, onNext, onPrev, singleFeatureMode, stepIndex]);
 
   function handleTouchStart(e: React.TouchEvent) {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
+    const touch = e.touches[0];
+    touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
   }
 
   function handleTouchEnd(e: React.TouchEvent) {
-    if (singleFeatureMode || touchStartX.current === null) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    const dx = endX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(dx) < 52) return;
+    const start = touchStart.current;
+    touchStart.current = null;
+    const touch = e.changedTouches[0];
+    if (singleFeatureMode || !start || !touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 52 || Math.abs(dx) <= Math.abs(dy)) return;
     if (dx < 0) {
       if (isLast) onClose(true);
       else onNext();
@@ -160,14 +168,14 @@ export default function TourOverlay({
     dockTop = Boolean(hole) && targetCenterY > vp.h * 0.56;
     cardStyle = {
       position: "fixed",
-      left: "0.75rem",
-      right: "0.75rem",
-      maxWidth: "28rem",
+      left: "0.5rem",
+      right: "0.5rem",
       marginInline: "auto",
-      maxHeight: "48dvh",
+      maxWidth: "min(28rem, calc(100vw - 1rem))",
+      maxHeight: "min(52dvh, calc(100dvh - 2rem))",
       ...(dockTop
-        ? { top: "max(0.6rem, env(safe-area-inset-top))" }
-        : { bottom: "max(0.6rem, env(safe-area-inset-bottom))" }),
+        ? { top: "max(0.5rem, env(safe-area-inset-top))" }
+        : { bottom: "max(0.5rem, env(safe-area-inset-bottom))" }),
     };
   } else if (!hole) {
     cardStyle = {
@@ -189,8 +197,10 @@ export default function TourOverlay({
     let place = step.placement ?? "bottom";
     if (place === "bottom" && spaceBelow < estH + gap && spaceAbove > spaceBelow) place = "top";
     if (place === "top" && spaceAbove < estH + gap && spaceBelow > spaceAbove) place = "bottom";
-    if (place === "left" && spaceLeft < cardWidth + gap) place = spaceBelow >= estH ? "bottom" : "top";
-    if (place === "right" && spaceRight < cardWidth + gap) place = spaceBelow >= estH ? "bottom" : "top";
+    if (place === "left" && spaceLeft < cardWidth + gap)
+      place = spaceBelow >= estH ? "bottom" : "top";
+    if (place === "right" && spaceRight < cardWidth + gap)
+      place = spaceBelow >= estH ? "bottom" : "top";
 
     if (place === "left") {
       pointerSide = "right";
@@ -244,14 +254,7 @@ export default function TourOverlay({
           <mask id="dojo-tour-mask">
             <rect x="0" y="0" width={vp.w} height={vp.h} fill="white" />
             {hole && (
-              <rect
-                x={hole.x}
-                y={hole.y}
-                width={hole.w}
-                height={hole.h}
-                rx="10"
-                fill="black"
-              />
+              <rect x={hole.x} y={hole.y} width={hole.w} height={hole.h} rx="10" fill="black" />
             )}
           </mask>
         </defs>
@@ -313,82 +316,96 @@ export default function TourOverlay({
           exit={{ opacity: 0, y: isMobile ? (dockTop ? -14 : 14) : -8, scale: 0.98 }}
           transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
           style={cardStyle}
-          className={`pointer-events-auto z-[101] overflow-y-auto border border-vermilion/45 bg-sheet shadow-[0_24px_64px_-16px_rgba(0,0,0,0.6)] ${
-            isMobile ? "rounded-2xl p-4" : "rounded-xl p-5"
+          className={`pointer-events-auto z-[101] border border-vermilion/45 bg-sheet shadow-[0_24px_64px_-16px_rgba(0,0,0,0.6)] ${
+            isMobile
+              ? "flex flex-col overflow-hidden rounded-2xl"
+              : "overflow-y-auto rounded-xl p-5"
           }`}
         >
-          {/* Mobile sheet indicator pill */}
-          {isMobile && (
-            <div aria-hidden="true" className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-rule" />
-          )}
+          <div
+            className={
+              isMobile ? "min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-2" : undefined
+            }
+          >
+            {/* Mobile sheet indicator pill */}
+            {isMobile && (
+              <div aria-hidden="true" className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-rule" />
+            )}
 
-          {/* Desktop pointer nib */}
-          {!isMobile && pointerSide && (
-            <span
-              aria-hidden="true"
-              className={`absolute size-3 rotate-45 border-vermilion/45 bg-sheet ${
-                pointerSide === "top"
-                  ? "-top-[7px] left-1/2 -translate-x-1/2 border-t border-l"
-                  : pointerSide === "bottom"
-                    ? "-bottom-[7px] left-1/2 -translate-x-1/2 border-r border-b"
-                    : pointerSide === "left"
-                      ? "-left-[7px] top-1/2 -translate-y-1/2 border-b border-l"
-                      : "-right-[7px] top-1/2 -translate-y-1/2 border-t border-r"
-              }`}
-            />
-          )}
-
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
+            {/* Desktop pointer nib */}
+            {!isMobile && pointerSide && (
               <span
-                lang="ja"
                 aria-hidden="true"
-                className="grid size-8 shrink-0 place-items-center rounded-sm bg-vermilion-solid font-jp text-sm font-semibold text-on-accent"
-              >
-                {step.kanji}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate font-mono text-[10px] font-semibold tracking-[.12em] uppercase text-vermilion">
-                  {singleFeatureMode
-                    ? "Quick Guide"
-                    : `${stepIndex + 1} / ${tour.steps.length} · ${tour.title}`}
-                </p>
-                <h3 className="truncate font-serif text-base leading-tight tracking-[-.02em] text-ink sm:text-lg">
-                  {step.title}
-                </h3>
+                className={`absolute size-3 rotate-45 border-vermilion/45 bg-sheet ${
+                  pointerSide === "top"
+                    ? "-top-[7px] left-1/2 -translate-x-1/2 border-t border-l"
+                    : pointerSide === "bottom"
+                      ? "-bottom-[7px] left-1/2 -translate-x-1/2 border-r border-b"
+                      : pointerSide === "left"
+                        ? "-left-[7px] top-1/2 -translate-y-1/2 border-b border-l"
+                        : "-right-[7px] top-1/2 -translate-y-1/2 border-t border-r"
+                }`}
+              />
+            )}
+
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span
+                  lang="ja"
+                  aria-hidden="true"
+                  className="grid size-8 shrink-0 place-items-center rounded-sm bg-vermilion-solid font-jp text-sm font-semibold text-on-accent"
+                >
+                  {step.kanji}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-mono text-[10px] font-semibold tracking-[.12em] uppercase text-vermilion md:truncate">
+                    {singleFeatureMode
+                      ? "Quick Guide"
+                      : `${stepIndex + 1} / ${tour.steps.length} · ${tour.title}`}
+                  </p>
+                  <h3 className="font-serif text-base leading-tight tracking-[-.02em] text-ink sm:text-lg md:truncate">
+                    {step.title}
+                  </h3>
+                </div>
               </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Close guide"
-              onClick={() => onClose(false)}
-              className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-hover hover:text-vermilion"
-            >
-              <svg
-                aria-hidden="true"
-                width={15}
-                height={15}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
+              <button
+                type="button"
+                aria-label="Close guide"
+                onClick={() => onClose(false)}
+                className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-hover hover:text-vermilion sm:size-8"
               >
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-            </button>
+                <svg
+                  aria-hidden="true"
+                  width={15}
+                  height={15}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <p className="mt-2.5 text-[13px] leading-relaxed text-ink/90 sm:text-sm">{step.body}</p>
+
+            {(step.tip || step.actionHint) && (
+              <p className="mt-2 rounded-md border-l-2 border-vermilion bg-surface-mid px-2.5 py-1.5 text-xs leading-5 text-muted">
+                <strong className="text-vermilion">{step.actionHint ? "Try it: " : "Tip: "}</strong>
+                {step.actionHint ?? step.tip}
+              </p>
+            )}
           </div>
 
-          <p className="mt-2.5 text-[13px] leading-relaxed text-ink/90 sm:text-sm">{step.body}</p>
-
-          {(step.tip || step.actionHint) && (
-            <p className="mt-2 rounded-md border-l-2 border-vermilion bg-surface-mid px-2.5 py-1.5 text-xs leading-5 text-muted">
-              <strong className="text-vermilion">{step.actionHint ? "Try it: " : "Tip: "}</strong>
-              {step.actionHint ?? step.tip}
-            </p>
-          )}
-
-          <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-rule/80 pt-3">
+          <div
+            className={
+              isMobile
+                ? "flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-rule/80 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+                : "mt-3.5 flex items-center justify-between gap-2 border-t border-rule/80 pt-3"
+            }
+          >
             {!singleFeatureMode ? (
               <div className="flex items-center gap-1.5" aria-hidden="true">
                 {tour.steps.map((s, i) => (
@@ -420,7 +437,7 @@ export default function TourOverlay({
                 <button
                   type="button"
                   onClick={onPrev}
-                  className="inline-flex min-h-9 items-center rounded-md border border-rule bg-paper px-3 text-xs font-semibold text-ink transition-colors hover:border-vermilion hover:text-vermilion"
+                  className="inline-flex min-h-11 items-center rounded-md border border-rule bg-paper px-3 text-sm font-semibold text-ink transition-colors hover:border-vermilion hover:text-vermilion sm:min-h-9 sm:text-xs"
                 >
                   Back
                 </button>
@@ -429,7 +446,7 @@ export default function TourOverlay({
                 <button
                   type="button"
                   onClick={() => onClose(false)}
-                  className="px-2 text-xs font-medium text-muted hover:text-ink"
+                  className="min-h-11 px-2 text-sm font-medium text-muted hover:text-ink sm:min-h-9 sm:text-xs"
                 >
                   Skip
                 </button>
@@ -437,7 +454,7 @@ export default function TourOverlay({
               <button
                 type="button"
                 onClick={() => (isLast ? onClose(true) : onNext())}
-                className="inline-flex min-h-9 items-center gap-1 rounded-md bg-vermilion-solid px-4 text-xs font-bold text-on-accent transition-colors hover:bg-deep-red"
+                className="inline-flex min-h-11 items-center gap-1 rounded-md bg-vermilion-solid px-4 text-sm font-bold text-on-accent transition-colors hover:bg-deep-red sm:min-h-9 sm:text-xs"
               >
                 {isLast ? "Got it" : "Next →"}
               </button>

@@ -82,7 +82,7 @@ export function ActionButton({
             overview: [
               'Strong prop typing starts with matching React’s own mental model: prefer ReactNode for renderable slots, ComponentProps<"tag"> for DOM wrappers, and ComponentPropsWithoutRef only when you intentionally disallow ref forwarding or maintain legacy React 18 libraries.',
               'In React 19 with @types/react@19, function components accept ref as a standard prop, so forwardRef is rarely needed for new code. Equally important, useRef<HTMLInputElement>(null) now returns RefObject<HTMLInputElement | null> rather than a subtly lying non-null overload for DOM refs, aligning the type system with runtime reality during initial mount and unmount.',
-              'For events, lean on React’s ChangeEvent<HTMLInputElement>, FormEvent<HTMLFormElement>, MouseEvent<HTMLButtonElement>, and KeyboardEvent<HTMLElement> instead of Event or Function. React narrows event.currentTarget to the exact element type attached to the listener, eliminating null checks and unsafe casts.'
+              'For events, lean on React’s ChangeEvent<HTMLInputElement>, FormEvent<HTMLFormElement>, MouseEvent<HTMLButtonElement>, and KeyboardEvent<HTMLElement> instead of Event or Function. The event generic types currentTarget as the element receiving the handler. Read it synchronously and capture needed values before asynchronous work.'
             ],
             internals: [
               'ComponentProps<T> is a conditional type that extracts the exact JSX attribute interface for intrinsic tags ("button", "input", "a") or custom components (typeof Modal). Because React 19 places ref inside ComponentProps<"button">, spreading ...rest automatically forwards ref with the correct Ref<HTMLButtonElement> type.',
@@ -2013,17 +2013,21 @@ export default defineConfig({
       })
   ],
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom']
+        codeSplitting: {
+          groups: [{
+            name: 'react',
+            test: (id) => id.includes('node_modules') &&
+              (id.includes('/react/') || id.includes('/react-dom/'))
+          }]
         }
       }
     }
   }
 })`,
               explanation:
-                'Generates an interactive treemap with gzip and brotli sizes on demand via ANALYZE=true vite build without slowing regular local builds.'
+                'The visualizer runs when ANALYZE=true. Vite 8 uses Rolldown code-splitting groups; inspect the output before forcing a vendor chunk.'
             }
           },
           deep: {

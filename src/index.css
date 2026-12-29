@@ -105,6 +105,26 @@ html.dark body {
   color: var(--color-ink);
 }
 
+/* Reading accents follow the learner's earned belt. Dark variants retain
+   contrast against the reading surface. Black belt uses the normal ink. */
+:root { --reading-keyword: #a0440b; }
+html[data-belt="1"] { --reading-keyword: #80500a; }
+html[data-belt="2"] { --reading-keyword: #315e49; }
+html[data-belt="3"] { --reading-keyword: #354e85; }
+html[data-belt="4"] { --reading-keyword: #962b26; }
+html[data-belt="5"] { --reading-keyword: #171717; }
+html.dark { --reading-keyword: #ffad68; }
+html.dark[data-belt="1"] { --reading-keyword: #e8bc67; }
+html.dark[data-belt="2"] { --reading-keyword: #8bc8a7; }
+html.dark[data-belt="3"] { --reading-keyword: #a9bfff; }
+html.dark[data-belt="4"] { --reading-keyword: #ff9585; }
+html.dark[data-belt="5"] { --reading-keyword: var(--color-ink); }
+.belt-keyword {
+  color: var(--reading-keyword);
+  font-weight: 600;
+  text-decoration-color: currentColor;
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
    Belt ambient glow — curriculum page only
    .curriculum-tinted class sits on the Training <main>.
@@ -942,5 +962,250 @@ html.dark .dojo-dice-pip--ink {
       scroll-behavior: auto !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/* The mobile comparison keeps its surface fixed. Only the ink in the text
+   changes, with a fine grain clipped to the glyphs during the swap. */
+@property --mobile-ash-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+@keyframes mobile-ash-in {
+  from { --mobile-ash-progress: 0; }
+  to { --mobile-ash-progress: 1; }
+}
+
+@keyframes mobile-ash-out {
+  from { --mobile-ash-progress: 1; }
+  to { --mobile-ash-progress: 0; }
+}
+
+@media (max-width: 767px) {
+  .dojo-landing .story-scroll-path {
+    display: none;
+  }
+
+  .dojo-landing main,
+  .dojo-landing section,
+  .dojo-landing main :is(.grid, .flex) {
+    min-width: 0;
+  }
+
+  .dojo-landing main :is(h1, h2, h3, p, li, button, figcaption) {
+    overflow-wrap: anywhere;
+  }
+
+  .dojo-landing .dojo-home-hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+    gap: 1.5rem;
+    padding-top: max(5.5rem, calc(env(safe-area-inset-top) + 4.5rem));
+    padding-bottom: 2.5rem;
+  }
+
+  .dojo-landing .dojo-hero-title {
+    font-size: clamp(2.55rem, 10.8vw, 4.4rem);
+    line-height: 0.98;
+    letter-spacing: -0.055em;
+  }
+
+  .dojo-landing .dojo-art-plate {
+    transform: none !important;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+  }
+
+  .dojo-landing .dojo-art-window {
+    aspect-ratio: 1.35;
+  }
+
+  .dojo-landing main pre {
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .dojo-landing main pre code,
+  .dojo-landing main pre code span {
+    white-space: inherit;
+    overflow-wrap: inherit;
+  }
+
+  .dojo-landing main button {
+    max-width: 100%;
+  }
+
+  .dojo-landing .comparison-tabs {
+    display: flex;
+    width: 100%;
+    background: transparent;
+  }
+
+  .dojo-landing .comparison-tabs button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 0.45rem;
+    font-size: 0.7rem;
+    line-height: 1.3;
+    letter-spacing: 0.025em;
+  }
+
+  .mobile-ash-panel.is-entering {
+    animation: mobile-ash-in 360ms linear both;
+  }
+
+  .mobile-ash-panel.is-leaving {
+    animation: mobile-ash-out 220ms linear both;
+  }
+
+  .mobile-ash-text {
+    --ash-ink: var(--color-ink);
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    color: var(--ash-ink);
+    color: color-mix(in srgb, var(--ash-ink) calc(var(--mobile-ash-progress) * 100%), var(--color-paper));
+    transition: none !important;
+  }
+
+  .mobile-ash-text--muted { --ash-ink: var(--color-muted); }
+  .mobile-ash-text--accent { --ash-ink: var(--color-vermilion); }
+
+  .mobile-ash-grain {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    background-image: linear-gradient(var(--ash-ink), var(--ash-ink));
+    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2280%22%20height%3D%2280%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.94%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20type%3D%22matrix%22%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%209%200%200%200%20-4%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url%28%23n%29%22%2F%3E%3C%2Fsvg%3E");
+    mask-size: 80px 80px;
+    background-clip: text;
+    -webkit-background-clip: text;
+    opacity: calc(4 * var(--mobile-ash-progress) * (1 - var(--mobile-ash-progress)));
+    transition: none !important;
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .mobile-ash-panel.is-entering,
+  .mobile-ash-panel.is-leaving {
+    animation: none;
+  }
+
+  .mobile-ash-text {
+    color: var(--ash-ink);
+  }
+
+  .mobile-ash-grain {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .dojo-app-header .dojo-main-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    order: 3;
+    gap: 0.25rem;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .dojo-app-header .dojo-main-nav a {
+    min-width: 0;
+    min-height: 2.65rem;
+    justify-content: center;
+    font-size: clamp(0.68rem, 3.2vw, 0.875rem);
+    text-align: center;
+  }
+
+  .dojo-app-header .dojo-header-inner {
+    column-gap: 0.4rem;
+  }
+
+  .dojo-dashboard-home,
+  .dojo-dashboard-home :is(section, article, .grid, .flex) {
+    min-width: 0;
+  }
+
+  .dojo-dashboard-home :is(h1, h2, h3, p, li, figcaption) {
+    overflow-wrap: anywhere;
+  }
+
+  .dojo-dashboard-home .dojo-home-hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+    gap: 1.5rem;
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+  }
+
+  .dojo-dashboard-home .dojo-hero-title {
+    font-size: clamp(2.7rem, 11vw, 4.8rem);
+    line-height: 0.95;
+    letter-spacing: -0.055em;
+  }
+
+  .dojo-dashboard-home .dojo-art-plate {
+    transform: none !important;
+    max-width: 100%;
+  }
+
+  .dojo-dashboard-home .dojo-art-window {
+    aspect-ratio: 1.35;
+  }
+
+  .dojo-dashboard-home .journey-graph {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+    min-height: 0;
+    padding: 0.5rem 0;
+    perspective: none;
+  }
+
+  .dojo-dashboard-home .journey-graph__column {
+    display: grid;
+    grid-template-columns: 6.2rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .dojo-dashboard-home .journey-graph__bar {
+    grid-column: 2;
+    grid-row: 1;
+    width: calc(var(--bar-share) * 100%);
+    height: 1.35rem !important;
+    transform: none;
+    border-radius: 2px;
+    box-shadow: none;
+  }
+
+  .dojo-dashboard-home .journey-graph__bar::before,
+  .dojo-dashboard-home .journey-graph__bar::after {
+    display: none;
+  }
+
+  .dojo-dashboard-home .journey-graph__bar span {
+    top: 50%;
+    left: auto;
+    right: 0.4rem;
+    color: var(--bar-ink);
+    transform: translateY(-50%);
+  }
+
+  .dojo-dashboard-home .journey-graph__label {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 0.75rem;
+    text-align: left;
+    overflow-wrap: anywhere;
   }
 }

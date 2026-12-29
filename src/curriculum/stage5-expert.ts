@@ -267,7 +267,7 @@ startTransition(() => {
               'Streaming SSR selective hydration assigns `SelectiveHydrationLane` to Suspense boundaries and dynamically promotes a boundary to `SyncLane` the instant a user clicks inside it.',
             ],
             performance:
-              'React’s default 5ms slice leaves ~11ms within a 16.6ms 60Hz frame for browser input handling, style/layout, and paint. However, yielding carries overhead (extra micro/macrotask switches and abandoned work when interrupted). Measure with CPU throttling (4×/6×) rather than assuming transitions automatically speed up total wall-clock throughput—they optimize responsiveness (INP), not total CPU time.',
+              'Yielding can improve responsiveness while adding scheduling and discarded-work overhead. Slice durations are internal and do not guarantee a frame budget. Profile input latency, commit work and browser layout under representative CPU conditions.',
             whenToUse: {
               use: [
                 'Diagnosing poor INP caused by long renders triggered by filtering, tab switching, or route navigation.',
@@ -1035,7 +1035,7 @@ export function useDrawerState() {
   return ctx
 }`,
                 explanation:
-                  'Because `dispatch` from `useReducer` has a guaranteed stable identity across renders, components that only trigger `OPEN`/`CLOSE` never re-render when `state` changes. (Uses React 19 direct `<Context value={...}>` syntax.)',
+                  'Because `dispatch` from `useReducer` has a guaranteed stable identity across renders, components that only trigger `OPEN`/`CLOSE` avoid updates from the state context when `state` changes. (Uses React 19 direct `<Context value={...}>` syntax.)',
                 walkthrough: [
                   'Action-only buttons consume `useDrawerDispatch()` and stay completely idle when the drawer toggles.',
                   'Only the drawer panel itself consumes `useDrawerState()`.',
@@ -1838,7 +1838,7 @@ const baseCountAtom = atom(0)`,
               'Prefer `useAtomValue` / `useSetAtom` when a component only reads or only writes—calling `useAtom` in a button that only triggers writes causes unnecessary re-renders.',
               'Keep server API caching in TanStack Query (or `jotai-tanstack-query`) instead of hand-rolling retry/invalidation logic inside async atoms.',
               'Use `atomFamily` cautiously for dynamic keyed atoms—always implement eviction/cleanup (`remove()`) to prevent unbounded memory growth.',
-              'Always wrap SSR-hydrated subtrees in `<Provider>` with `useHydrateAtoms` so state never leaks across server requests.',
+              'For SSR, scope the Jotai store to the request or tree with a Provider. Use `useHydrateAtoms` to initialize client atoms from server data when needed; avoid a shared mutable server store.',
             ],
             realWorld: [
               'Visual diagramming/whiteboard apps assign per-node style/geometry atoms so dragging one node updates only connected edges and the inspector panel—never the whole canvas tree.',
@@ -3220,13 +3220,13 @@ export default function GalleryLayout({
   )
 }
 
-// app/gallery/@modal/default.tsx
+// Separate file: app/gallery/@modal/default.tsx
 // REQUIRED so hard-reloading /gallery renders nothing instead of 404!
 export default function DefaultModal() {
   return null
 }
 
-// app/gallery/@modal/(.)photo/[id]/page.tsx
+// Separate file: app/gallery/@modal/(.)photo/[id]/page.tsx
 // Intercepts soft navigation to /gallery/photo/[id] and displays overlay modal
 export default async function PhotoModal({
   params,
@@ -3434,7 +3434,7 @@ export async function GET() {
   })
 }
 
-// app/api/me/invoices/route.ts
+// Separate file: app/api/me/invoices/route.ts
 export async function GET() {
   const session = await getSession()
   if (!session) return Response.json({ error: 'Unauthorized' }, { status: 401 })
@@ -3597,7 +3597,7 @@ export function Workspace() {
             overview: [
               'React performance issues fall into three distinct categories: too many wasted renders (frequency), individually expensive render functions (CPU cost), or non-React browser bottlenecks such as synchronous layout recalculation, forced reflows, and huge paint layers. DevTools Profiler separates React render/commit cost from everything else, while the browser Performance tab reveals the full frame timeline.',
               'Always profile a **production** build (or React’s `profiling` bundle via `react-dom/profiling`). Development mode runs extra invariant checks, double-invokes components under StrictMode, and serializes rich warning stacks—easily distorting timings by 3× to 10× and hiding real bottlenecks behind dev overhead.',
-              'Pair React profiling with **4× or 6× CPU throttling** in Chrome DevTools. A commit that finishes in 5ms on an M-series laptop takes 30ms on a mid-tier Android phone, blowing past the 16.6ms 60fps frame budget and hurting Interaction to Next Paint (INP).',
+              'Pair React profiling with **4× or 6× CPU throttling** in Chrome DevTools. A fast desktop commit can exceed the frame budget on a slower device. Use representative hardware or calibrated throttling and inspect the full interaction before attributing INP to React.',
             ],
             internals: [
               'When the React DevTools hook (`__REACT_DEVTOOLS_GLOBAL_HOOK__`) is active in a profiling build, React stamps `actualStartTime`, `actualDuration`, `selfBaseDuration`, and `treeBaseDuration` onto each Fiber node during the render phase.',
