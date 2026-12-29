@@ -17,8 +17,8 @@ const redisUrl = required('UPSTASH_REDIS_URL', missing)
 const sessionSecret = required('SESSION_SECRET', missing)
 const clientUrl = (process.env.CLIENT_URL?.trim() || 'http://localhost:8443').replace(/\/$/, '') // url for client connection
 const appUrl = (process.env.APP_URL?.trim() || clientUrl).replace(/\/$/, '')
-const apiPort = Number(process.env.API_PORT || 4000) // Why Number()? Because environment variables are always strings.
-const apiHost = process.env.API_HOST?.trim() || '127.0.0.1'
+const apiPort = Number(process.env.PORT || process.env.API_PORT || 4000) // Why Number()? Because environment variables are always strings.
+const apiHost = process.env.API_HOST?.trim() || '0.0.0.0'
 
 if (missing.length > 0) { // if any env is missing
   console.error(
