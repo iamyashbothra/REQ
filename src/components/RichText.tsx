@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslate } from "../i18n/language";
 
 // Match longer phrases first so a concept receives one annotation.
 export const TECHNICAL_TERMS = [
@@ -48,6 +49,8 @@ export default function RichText({
   highlightKeywords?: boolean;
   sentenceBlocks?: boolean;
 }) {
+  const t = useTranslate();
+  text = t(text);
   let blocks = [text];
   if (sentenceBlocks && typeof Intl.Segmenter !== "undefined") {
     const sentences = Array.from(

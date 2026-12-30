@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "format": "oxfmt",
     "validate-content": "tsx scripts/validate-content.ts",
-    "validate-learning": "tsx scripts/validate-learning.tsx"
+    "validate-learning": "tsx scripts/validate-learning.tsx",
+    "validate-i18n": "tsx scripts/validate-i18n.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

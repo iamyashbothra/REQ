@@ -8,6 +8,7 @@
     "moduleResolution": "bundler",
     "baseUrl": ".",
     "paths": {
+      "dojo-i18n/*": ["./src/i18n/*"],
       "@/*": ["./src/*"]
     },
     "allowImportingTsExtensions": true,
@@ -15,6 +16,7 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
+    "jsxImportSource": "dojo-i18n",
     "types": ["node"],
     "strict": true,
     "noFallthroughCasesInSwitch": true

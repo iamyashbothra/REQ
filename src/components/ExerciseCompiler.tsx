@@ -10,6 +10,7 @@ import {
 } from "../exercises/compiler";
 import { useCopyGuard } from "../exercises/copyGuard";
 import { buildDryRunPlan } from "../exercises/dryRun";
+import { useTranslate } from "../i18n/language";
 import { allExercises, getExerciseXp, isExerciseFree } from "../exercises/xp";
 import AshReveal from "./AshReveal";
 import CodeBlock from "./CodeBlock";
@@ -53,7 +54,8 @@ export default function ExerciseCompiler({
   const { warning: copyWarning, blockProps } = useCopyGuard(true);
 
   // Build rich full-program dry-run walkthrough plan
-  const dryRun = useMemo(() => buildDryRunPlan(topic.id, question), [topic.id, question]);
+  const t = useTranslate();
+  const dryRun = useMemo(() => buildDryRunPlan(topic.id, question, t), [topic.id, question, t]);
 
   const [code, setCode] = useState(question.code);
   const [predictedOutput, setPredictedOutput] = useState("");

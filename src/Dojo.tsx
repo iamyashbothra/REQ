@@ -8,6 +8,7 @@ import AdminLiveBar from "./components/AdminLiveBar";
 import { TourHelpButton, TourProvider } from "./components/tour/TourProvider";
 import type { TourId } from "./components/tour/types";
 import { isAdminFreeUser } from "./auth/admin";
+import { useLanguage } from "./i18n/language";
 import { saveProgress, type ProgressPayload, type SessionUser } from "./auth/api";
 import {
   belts,
@@ -247,6 +248,7 @@ function Header({
   onToggleDark: () => void;
   onSignOut: () => void;
 }) {
+  const { language, setLanguage } = useLanguage();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"menu" | "profile" | "settings">("menu");
   const [avatarError, setAvatarError] = useState("");
@@ -375,6 +377,16 @@ function Header({
           </a>
         </nav>
         <div className="order-2 flex items-center gap-2 sm:order-3 sm:gap-2.5">
+          <button
+            type="button"
+            aria-pressed={language === "hi"}
+            aria-label="Hinglish mode"
+            title="Switch language"
+            onClick={() => setLanguage(language === "hi" ? "en" : "hi")}
+            className="min-h-10 rounded-md border border-rule bg-sheet px-2.5 text-xs font-semibold text-ink hover:border-vermilion"
+          >
+            {language === "hi" ? "Hinglish" : "English"}
+          </button>
           <span
             data-tour="header-xp"
             className={`${micro} inline-flex border border-rule px-2.5 py-1.5 text-[10px] text-vermilion sm:px-3 sm:py-2 sm:text-xs`}
@@ -1752,7 +1764,10 @@ export default function Dojo({
   }, []);
 
   const [depth, setDepth] = useState<DepthMode>(() => initialProgress.depth);
-  const [language, setLanguage] = useState<LanguageMode>(() => initialProgress.language);
+  const { language, setLanguage } = useLanguage();
+  useEffect(() => {
+    setLanguage(initialProgress.language);
+  }, [initialProgress.language, setLanguage]);
   const [stage, setStage] = useState(0);
   const [expandedTopics, setExpandedTopics] = useState<Set<string>>(
     () => new Set([stages[0].topics[0].id]),

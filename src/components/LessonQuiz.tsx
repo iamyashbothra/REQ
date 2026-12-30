@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { InterviewQuestion } from '../curriculum/types'
+import { useTranslate } from '../i18n/language'
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -114,6 +115,8 @@ export default function LessonQuiz({
   onPass: () => void
   onDismiss: () => void
 }) {
+  const t = useTranslate()
+  const localizedQuestions = interviewQuestions.map((q) => ({ q: t(q.q), a: t(q.a) }))
   // Derive questions deterministically from lessonId so they're stable across renders
   const seed = lessonId.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0)
   const rng = seededRng(seed)
@@ -123,11 +126,11 @@ export default function LessonQuiz({
   const indices = pickIndices(interviewQuestions.length, COUNT, seededRng(seed + 7))
 
   const quizQuestions: QuizQuestion[] = indices.map((qi) => {
-    const { options, correctIndex } = buildOptions(interviewQuestions, qi, seededRng(seed + qi))
+    const { options, correctIndex } = buildOptions(localizedQuestions, qi, seededRng(seed + qi))
     return {
-      question: interviewQuestions[qi].q,
-      answer: interviewQuestions[qi].a,
-      options,
+      question: localizedQuestions[qi].q,
+      answer: localizedQuestions[qi].a,
+      options: options.map(t),
       correctIndex,
     }
   })

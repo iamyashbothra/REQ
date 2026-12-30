@@ -13,13 +13,26 @@ export default defineConfig(({ mode }) => {
   const emitSourcemaps = mode === 'development'
 
   return {
+    optimizeDeps: {
+      exclude: ["dojo-i18n", "dojo-i18n/jsx-runtime", "dojo-i18n/jsx-dev-runtime"],
+    },
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : '/',
     build: {
       sourcemap: emitSourcemaps ? 'inline' : false,
       minify: !emitSourcemaps,
     },
     plugins: [
-react(),
+      react({ jsxImportSource: "dojo-i18n" }),
+      {
+        name: "dojo-i18n-source",
+        configResolved(config) {
+          // The React plugin includes its JSX runtime in dependency optimization.
+          // This runtime is application source and must share the language context.
+          config.optimizeDeps.include = config.optimizeDeps.include?.filter(
+            (id) => !id.startsWith("dojo-i18n/"),
+          );
+        },
+      },
       tailwindcss(),
       figmaSiteConfiguration(siteConfiguration),
       figmaPublicDirSync(),
@@ -33,6 +46,7 @@ react(),
     ],
     resolve: {
       alias: {
+        'dojo-i18n': path.resolve(__dirname, 'src/i18n'),
         '@': path.resolve(__dirname, './src'),
       },
     },

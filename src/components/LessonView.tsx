@@ -184,7 +184,7 @@ export default function LessonView({
     (example, index, all) => all.findIndex((item) => item.code === example.code) === index,
   );
   const ext = getLessonExtension(lesson.id);
-  const isHi = language === "hi" && Boolean(ext);
+  const isHi = language === "hi";
   const isDone = completed.has(lesson.id);
   const isSaved = bookmarked.has(lesson.id);
   const prev = globalIndex > 0 ? flatLessons[globalIndex - 1] : null;
@@ -390,7 +390,7 @@ export default function LessonView({
           {lesson.title}
         </h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
-          <RichText text={isHi && ext ? ext.hinglish.summary : lesson.summary} />
+          <RichText text={lesson.summary} />
         </p>
 
         {/* Mode Switcher + Explain in Hinglish Toggle */}
@@ -448,7 +448,6 @@ export default function LessonView({
             </button>
           </div>
 
-          {ext && (
             <button
               type="button"
               data-tour="lesson-lang"
@@ -465,7 +464,6 @@ export default function LessonView({
               <Icon name="lang" size={16} />
               {isHi ? "English me dekhein" : "Hinglish me samjhein"}
             </button>
-          )}
         </div>
 
         {isHi && (
@@ -474,8 +472,7 @@ export default function LessonView({
               HINGLISH MODE · Code aur zaroori technical terms English me rahenge.
             </p>
             <p className="text-xs leading-relaxed">
-              Is mode me available Hinglish text hi dikh raha hai. Jis detail ka Hinglish roop
-              maujood nahi, use chhupaya gaya hai; code waise hi rahega.
+              Technical terms aur code ko padhte waqt unka original format dekhein.
             </p>
           </div>
         )}
@@ -511,7 +508,7 @@ export default function LessonView({
                 </p>
                 <p className="max-w-3xl text-lg leading-relaxed text-ink">
                   <RichText
-                    text={isHi && ext ? ext.hinglish.quickExplanation : lesson.quick.explanation}
+                    text={lesson.quick.explanation}
                   />
                 </p>
               </section>
@@ -523,7 +520,7 @@ export default function LessonView({
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
                     <RichText
-                      text={isHi && ext ? ext.hinglish.whatItMeans : lesson.quick.whatItMeans}
+                      text={lesson.quick.whatItMeans}
                     />
                   </p>
                 </div>
@@ -533,7 +530,7 @@ export default function LessonView({
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
                     <RichText
-                      text={isHi && ext ? ext.hinglish.whyItExists : lesson.quick.whyItExists}
+                      text={lesson.quick.whyItExists}
                     />
                   </p>
                 </div>
@@ -543,7 +540,7 @@ export default function LessonView({
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
                     <RichText
-                      text={isHi && ext ? ext.hinglish.whereUsed : lesson.quick.whereUsed}
+                      text={lesson.quick.whereUsed}
                     />
                   </p>
                 </div>
@@ -554,25 +551,25 @@ export default function LessonView({
                   {copy("Simple example", "Asaan udaharan")}
                 </p>
                 <h2 className="mt-1 font-serif text-2xl tracking-[-.035em]">
-                  {isHi ? "Code udaharan" : lesson.quick.example.title}
+                  {lesson.quick.example.title}
                 </h2>
                 <CodeBlock
                   {...codeCopyProps}
                   code={lesson.quick.example.code}
                   language={lesson.quick.example.language ?? "tsx"}
-                  title={isHi ? "Code udaharan" : lesson.quick.example.title}
-                  ariaLabel={isHi ? "Code udaharan" : "Code example"}
+                  title={lesson.quick.example.title}
+                  ariaLabel="Code example"
                 />
                 <p className="mt-3 text-sm leading-relaxed text-muted">
                   <RichText
-                    text={isHi && ext ? ext.hinglish.exampleNote : lesson.quick.example.explanation}
+                    text={lesson.quick.example.explanation}
                   />
                 </p>
               </section>
 
               <FieldCheck key={lesson.id} lessonId={lesson.id} hinglish={isHi} showDecision />
 
-              {!isHi && lesson.interactive && (
+              {lesson.interactive && (
                 <InteractiveLab key={lesson.id} id={lesson.interactive} />
               )}
 
@@ -627,20 +624,9 @@ export default function LessonView({
                     {copy("01 · Start with the mental model", "01 · Pehle soch samjhein")}
                   </p>
                   <h2 className="mt-1 font-serif text-3xl tracking-[-.04em]">
-                    Understanding {lesson.title}
+                    {copy("Understanding", "Samjhein")} {lesson.title}
                   </h2>
                 </div>
-                {isHi && ext && (
-                  <p className="text-sm leading-relaxed text-muted">
-                    Hinglish summaries accompany the full English technical reference below.
-                  </p>
-                )}
-                {isHi && ext && (
-                  <div className="rounded-xl border border-vermilion/25 bg-vermilion/10 p-4 text-sm leading-relaxed text-ink">
-                    <p className={`${micro} mb-2 text-vermilion`}>Hinglish me saar</p>
-                    <RichText text={ext.hinglish.deepOverview} highlightKeywords sentenceBlocks />
-                  </div>
-                )}
                 {lesson.deep.overview.map((paragraph, i) => (
                     <p key={i} className="max-w-[72ch] text-[15px] leading-7 text-ink/90 sm:text-base">
                       <RichText text={paragraph} highlightKeywords sentenceBlocks />
@@ -664,16 +650,6 @@ export default function LessonView({
                   </h2>
                 </div>
                 <div className="grid gap-3">
-                  {isHi && ext && (
-                    <div className="rounded-lg border border-rule/80 bg-sheet/80 p-4 text-sm font-medium leading-relaxed text-ink">
-                      <p className={`${micro} mb-2 text-vermilion`}>Hinglish walkthrough</p>
-                      <RichText
-                        text={ext.hinglish.deepInternals}
-                        highlightKeywords
-                        sentenceBlocks
-                      />
-                    </div>
-                  )}
                   {lesson.deep.internals.map((paragraph, i) => (
                       <article
                         key={i}
@@ -710,7 +686,7 @@ export default function LessonView({
                       {copy(`Example ${pad(idx + 1)}`, `Udaharan ${pad(idx + 1)}`)}
                     </p>
                     <h3 className="font-serif text-xl tracking-[-.03em] text-ink">
-                      {isHi ? `Code udaharan ${pad(idx + 1)}` : ex.title}
+                      {ex.title}
                     </h3>
                     <p className="mt-2 text-sm leading-7 text-muted">
                       <RichText text={ex.explanation} highlightKeywords sentenceBlocks />
@@ -719,8 +695,8 @@ export default function LessonView({
                       {...codeCopyProps}
                       code={ex.code}
                       language={ex.language ?? "tsx"}
-                      title={isHi ? `Code udaharan ${pad(idx + 1)}` : ex.title}
-                      ariaLabel={isHi ? `Code udaharan ${pad(idx + 1)}` : "Code example"}
+                      title={ex.title}
+                      ariaLabel="Code example"
                       pencilAnnotations
                     />
                     {ex.walkthrough && ex.walkthrough.length > 0 && (
@@ -744,7 +720,7 @@ export default function LessonView({
                 ))}
               </section>
 
-              {!isHi && lesson.interactive && (
+              {lesson.interactive && (
                 <InteractiveLab key={lesson.id} id={lesson.interactive} />
               )}
 
@@ -849,12 +825,6 @@ export default function LessonView({
                 <p className={`${micro} mb-2 text-vermilion`}>
                   {copy("07 · Performance considerations", "07 · Performance par asar")}
                 </p>
-                {isHi && ext && (
-                  <p className="mb-2 text-sm font-medium leading-relaxed text-ink">
-                    <span className={`${micro} mr-2 text-vermilion`}>Hinglish me:</span>{" "}
-                    <RichText text={ext.hinglish.performanceNote} sentenceBlocks />
-                  </p>
-                )}
                 {(
                   <p className="text-sm leading-7 text-ink sm:text-[15px]">
                     <RichText text={lesson.deep.performance} highlightKeywords sentenceBlocks />
@@ -1051,11 +1021,7 @@ export default function LessonView({
                 </h2>
                 <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted sm:text-base">
                   <RichText
-                    text={
-                      isHi && ext
-                        ? ext.hinglish.interviewTip
-                        : "Practice answering each question aloud before expanding follow-ups. Highlighted keywords show the exact technical signals interviewers listen for."
-                    }
+                    text="Practice answering each question aloud before expanding follow-ups. Highlighted keywords show the exact technical signals interviewers listen for."
                   />
                 </p>
               </section>
@@ -1079,11 +1045,11 @@ export default function LessonView({
                           {copy("Professional Answer", "Hinglish me jawab")}
                         </p>
                         <p className="text-[15px] leading-relaxed text-ink">
-                          <RichText text={isHi ? card.answerHi : card.answer} highlightKeywords />
+                          <RichText text={card.answer} highlightKeywords />
                         </p>
                       </div>
 
-                      {!isHi && card.keywords.length > 0 && (
+                      {card.keywords.length > 0 && (
                         <div className="mt-5">
                           <p className={`${micro} mb-2.5 text-vermilion`}>
                             Why these keywords matter
@@ -1106,7 +1072,7 @@ export default function LessonView({
                         </div>
                       )}
 
-                      {!isHi && card.followUps.length > 0 && (
+                      {card.followUps.length > 0 && (
                         <div className="mt-5 border-t border-rule pt-4">
                           <p className={`${micro} mb-2 text-muted`}>Likely follow-up questions</p>
                           <ul className="space-y-1.5 text-sm text-ink/90">
@@ -1122,7 +1088,7 @@ export default function LessonView({
                         </div>
                       )}
 
-                      {card.advancedAnswer && (!isHi || card.advancedAnswerHi) && (
+                      {card.advancedAnswer && (
                         <details className="group mt-4 border border-rule bg-paper/70">
                           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
                             <span>
@@ -1137,11 +1103,7 @@ export default function LessonView({
                           </summary>
                           <div className="border-t border-rule px-4 py-3 text-sm leading-relaxed text-ink/90">
                             <RichText
-                              text={
-                                isHi && card.advancedAnswerHi
-                                  ? card.advancedAnswerHi
-                                  : card.advancedAnswer
-                              }
+                              text={card.advancedAnswer}
                               highlightKeywords
                             />
                           </div>
@@ -1196,17 +1158,17 @@ export default function LessonView({
                 id="real-life-heading"
                 className="mt-1 font-serif text-2xl tracking-[-.035em] text-ink sm:text-3xl"
               >
-                {isHi ? ext.realLife.titleHi : ext.realLife.title}
+                {ext.realLife.title}
               </h2>
               <p className="mt-3 max-w-3xl text-sm leading-relaxed text-ink/90 sm:text-[15px]">
                 <RichText
-                  text={isHi ? ext.realLife.scenarioHi : ext.realLife.scenario}
+                  text={ext.realLife.scenario}
                   highlightKeywords
                   sentenceBlocks
                 />
               </p>
 
-              {!isHi && (
+              {(
                 <div className="mt-4 overflow-hidden rounded-sm border border-rule bg-sheet">
                   <div className="grid grid-cols-2 border-b border-rule bg-surface-mid px-3.5 py-2 font-mono text-[11px] font-semibold tracking-[.12em] uppercase text-muted">
                     <span>Real World</span>
@@ -1228,7 +1190,7 @@ export default function LessonView({
                   {copy("In real code:", "Asli code me:")}
                 </span>{" "}
                 <RichText
-                  text={isHi ? ext.realLife.takeawayHi : ext.realLife.takeaway}
+                  text={ext.realLife.takeaway}
                   highlightKeywords
                   sentenceBlocks
                 />
@@ -1237,7 +1199,7 @@ export default function LessonView({
           )}
 
           {/* Official Docs References */}
-          {!isHi && lesson.docs.length > 0 && (
+          {lesson.docs.length > 0 && (
             <section className="mt-10 border-t border-rule pt-6">
               <p className={`${micro} mb-3 text-vermilion`}>Official references</p>
               <ul className="flex flex-wrap gap-3">
@@ -1340,7 +1302,7 @@ export default function LessonView({
           aria-label={copy("Lesson tools and navigation", "Lesson ke tools aur navigation")}
           className="space-y-5 self-start lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
         >
-          {depth === "deep" && !isHi && (
+          {depth === "deep" && (
             <ReadingNavigation
               sections={readingSections}
               progress={readingProgress}

@@ -231,13 +231,17 @@ function App() {
 /**
  * Generate a rich, explainable, multi-phase dry-run walkthrough for any exercise.
  */
-export function buildDryRunPlan(topicId: string, question: ExerciseQuestion): DryRunPlan {
+export function buildDryRunPlan(
+  topicId: string,
+  question: ExerciseQuestion,
+  localize: (text: string) => string = (text) => text,
+): DryRunPlan {
   const solution = question.solution ?? question.code;
   const diffLines = question.solution ? computeLineDiff(question.code, solution) : [];
   const addedLines = diffLines.filter((d) => d.kind === "added").map((d) => d.text.trim()).filter(Boolean);
   const removedLines = diffLines.filter((d) => d.kind === "removed").map((d) => d.text.trim()).filter(Boolean);
   const hooks = detectHooks(solution);
-  const explanationSentences = splitSentences(question.explanation);
+  const explanationSentences = splitSentences(localize(question.explanation));
   const { code: fullProgram, entryName } = buildFullProgram(topicId, question);
 
   const phases: DryRunStep[] = [];
@@ -260,10 +264,10 @@ export function buildDryRunPlan(topicId: string, question: ExerciseQuestion): Dr
         : "Pure component / JS execution context",
     detail:
       topicId === "exercise-fix"
-        ? question.prompt
+        ? localize(question.prompt)
         : topicId === "exercise-feature"
-          ? `Contract requirement: ${question.prompt}`
-          : `Trace setup: ${question.prompt}`,
+          ? localize(`Contract requirement: ${question.prompt}`)
+          : localize(`Trace setup: ${question.prompt}`),
   });
 
   // Phase 2: Mount / Hook registration
