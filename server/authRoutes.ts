@@ -117,7 +117,7 @@ router.post('/signup', asyncRoute(async (req, res) => {
       }
     } catch (error) {
       if (error instanceof HttpError) throw error
-      console.error('Mail send failed')
+      console.error('Mail send failed', error instanceof Error ? error.message.slice(0, 200) : 'Unknown error')
       throw new HttpError(503, 'Could not send email. Try again in a moment.')
     }
     res.json({ ok: true, message: signupMessage })
@@ -161,7 +161,7 @@ router.post('/signup', asyncRoute(async (req, res) => {
   } catch (error) {
     await store.del(pendingKey, `verify:${verifyHash}`)
     if (error instanceof HttpError) throw error
-    console.error('Mail send failed')
+    console.error('Mail send failed', error instanceof Error ? error.message.slice(0, 200) : 'Unknown error')
     throw new HttpError(503, 'Could not send the verification email. Try again in a moment.')
   }
 

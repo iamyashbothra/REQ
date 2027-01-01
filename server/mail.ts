@@ -17,6 +17,9 @@ function transport() {
     port: env.smtp.port,
     secure: env.smtp.port === 465,
     auth: env.smtp.user ? { user: env.smtp.user, pass: env.smtp.pass } : undefined,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 10_000,
   })
 }
 
@@ -26,7 +29,9 @@ async function deliverWithResend(
   text: string,
   html: string,
 ): Promise<void> {
-  if (!env.resend) throw new HttpError(503, 'Email is not configured yet.')
+  if (!env.resend?.apiKey || !env.resend.from) {
+    throw new HttpError(503, 'Resend is incomplete. Set RESEND_API_KEY and EMAIL_FROM in the server environment.')
+  }
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {

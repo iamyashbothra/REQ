@@ -92,5 +92,5 @@ export const env = { // You're creating one object containing all your applicati
         from: smtpFrom,
       }
     : null,
-  resend: resendApiKey && emailFrom ? { apiKey: resendApiKey, from: emailFrom } : null,
+  resend: resendApiKey || emailFrom ? { apiKey: resendApiKey, from: emailFrom } : null,
 }
