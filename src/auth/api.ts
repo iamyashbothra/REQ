@@ -80,6 +80,7 @@ async function send(path: string, init: RequestInit, retry: boolean): Promise<Re
     ...init,
     headers,
     credentials: 'include',
+    signal: init.signal ?? AbortSignal.timeout(20_000),
   })
 
   if (
@@ -101,8 +102,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response
   try {
     response = await send(path, init, true)
-  } catch {
-    throw new ApiError('Cannot reach the server. Start it with pnpm server.', 0)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new ApiError('The server took too long to respond. Please try again.', 0)
+    }
+    throw new ApiError(
+      import.meta.env.DEV
+        ? 'Cannot reach the local API. Start it with pnpm server.'
+        : 'The API connection failed. Check your connection and try again; if this continues, inspect the failed request in DevTools.',
+      0,
+    )
   }
   const data = await readBody(response)
   if (!response.ok) {
