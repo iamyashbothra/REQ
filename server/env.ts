@@ -16,7 +16,6 @@ const mongoUri = required('MONGODB_URI', missing)
 const redisUrl = required('UPSTASH_REDIS_URL', missing)
 const sessionSecret = required('SESSION_SECRET', missing)
 const clientUrl = (process.env.CLIENT_URL?.trim() || 'http://localhost:8443').replace(/\/$/, '') // url for client connection
-const appUrl = (process.env.APP_URL?.trim() || clientUrl).replace(/\/$/, '')
 const apiPort = Number(process.env.PORT || process.env.API_PORT || 4000) // Why Number()? Because environment variables are always strings.
 const apiHost = process.env.API_HOST?.trim() || '0.0.0.0'
 
@@ -61,20 +60,11 @@ function allowedOrigins(url: string): Set<string> {
   return origins
 }
 
-const smtpHost = process.env.SMTP_HOST?.trim() ?? ''
-const smtpPort = Number(process.env.SMTP_PORT || 587)
-const smtpUser = process.env.SMTP_USER?.trim() ?? ''
-const smtpPass = process.env.SMTP_PASS ?? ''
-const smtpFrom = (process.env.SMTP_FROM?.trim() || smtpUser).trim()
-const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? ''
-const emailFrom = process.env.EMAIL_FROM?.trim() ?? ''
-
 export const env = { // You're creating one object containing all your application configuration
   mongoUri,
   redisUrl,
   sessionSecret,
   clientUrl,
-  appUrl,
   apiPort,
   apiHost,
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID?.trim() ?? '',
@@ -83,14 +73,4 @@ export const env = { // You're creating one object containing all your applicati
     ? process.env.COOKIE_SECURE === 'true'
     : clientUrl.startsWith('https://'),
   isProduction: process.env.NODE_ENV === 'production',
-  smtp: smtpHost
-    ? {
-        host: smtpHost,
-        port: smtpPort,
-        user: smtpUser,
-        pass: smtpPass,
-        from: smtpFrom,
-      }
-    : null,
-  resend: resendApiKey || emailFrom ? { apiKey: resendApiKey, from: emailFrom } : null,
 }

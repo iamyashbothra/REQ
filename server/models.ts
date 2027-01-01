@@ -8,7 +8,7 @@ const userSchema = new Schema(
     firebaseUid: { type: String, required: false, sparse: true, unique: true },
     displayName: { type: String, required: false },
     photoUrl: { type: String, required: false },
-    verifiedAt: { type: Date, required: true },
+    verifiedAt: { type: Date, required: false },
   },
   { timestamps: true },
 )
