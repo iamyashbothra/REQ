@@ -111,9 +111,9 @@ router.post('/signup', asyncRoute(async (req, res) => {
   const existing = await User.findOne({ email }).select('_id').lean()
   if (existing) {
     try {
-      if (env.smtp) await sendExistingAccountEmail(email)
+      if (env.resend || env.smtp) await sendExistingAccountEmail(email)
       else if (env.isProduction) {
-        throw new HttpError(503, 'Email is not configured yet. Add SMTP settings to .env.')
+        throw new HttpError(503, 'Email is not configured yet. Add an email provider configuration.')
       }
     } catch (error) {
       if (error instanceof HttpError) throw error
@@ -149,9 +149,9 @@ router.post('/signup', asyncRoute(async (req, res) => {
 
   const link = `${env.appUrl}/api/auth/verify?token=${encodeURIComponent(token)}`
   try {
-    if (!env.smtp) {
+    if (!env.resend && !env.smtp) {
       if (env.isProduction) {
-        throw new HttpError(503, 'Email is not configured yet. Add SMTP settings to .env.')
+        throw new HttpError(503, 'Email is not configured yet. Add an email provider configuration.')
       }
       console.info('SMTP is not configured. Verification link issued for local signup.')
       res.json({ ok: true, message: signupMessage, devVerificationUrl: link })

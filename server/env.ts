@@ -66,6 +66,8 @@ const smtpPort = Number(process.env.SMTP_PORT || 587)
 const smtpUser = process.env.SMTP_USER?.trim() ?? ''
 const smtpPass = process.env.SMTP_PASS ?? ''
 const smtpFrom = (process.env.SMTP_FROM?.trim() || smtpUser).trim()
+const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? ''
+const emailFrom = process.env.EMAIL_FROM?.trim() ?? ''
 
 export const env = { // You're creating one object containing all your application configuration
   mongoUri,
@@ -90,4 +92,5 @@ export const env = { // You're creating one object containing all your applicati
         from: smtpFrom,
       }
     : null,
+  resend: resendApiKey && emailFrom ? { apiKey: resendApiKey, from: emailFrom } : null,
 }
