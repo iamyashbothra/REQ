@@ -11,7 +11,6 @@ import {
   loadPreCsrf,
   loadSession,
   logout,
-  safeDevLink,
   saveProgress,
   signin,
   signinWithGoogle,
@@ -300,13 +299,9 @@ function AuthScreen({
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState(bootError);
-  const [notice, setNotice] = useState("");
-  const [devLink, setDevLink] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
-  const hash = typeof window === "undefined" ? "" : window.location.hash;
 
   // Inherit dark mode from localStorage (set by Dojo's toggle)
   const [dark, setDark] = useState(() => {
@@ -326,32 +321,16 @@ function AuthScreen({
     }
   }, [dark])
 
-  useEffect(() => {
-    if (hash === "#/verified") {
-      setNotice("Email verified. Your account is saved. Sign in to continue.");
-    } else if (hash === "#/verify-error") {
-      setError("That verification link is invalid or already used.");
-    }
-  }, [hash]);
-
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    setNotice("");
-    setDevLink(null);
-    if (mode === "signup" && password !== confirm) {
-      setError("Passwords do not match.");
-      return;
-    }
     setPending(true);
     try {
       await loadPreCsrf();
       if (mode === "signup") {
-        const result = await signup(email, password);
-        setNotice(result.message);
-        setDevLink(safeDevLink(result.devVerificationUrl));
-        setPassword("");
-        setConfirm("");
+        const session = await signup(email, password);
+        const progress = await getProgress().catch(() => emptyProgress());
+        onSignedIn(session.user, progress);
         return;
       }
       const session = await signin(email, password);
@@ -366,8 +345,6 @@ function AuthScreen({
 
   async function onGoogleSignIn() {
     setError("");
-    setNotice("");
-    setDevLink(null);
     setGooglePending(true);
     try {
       const idToken = await getGoogleIdToken();
@@ -504,7 +481,7 @@ function AuthScreen({
             <p className="mt-2.5 max-w-sm text-[13px] leading-6 text-muted sm:text-sm">
               {mode === "signin"
                 ? "Your lessons stay on your account. Nobody else can open them."
-                : "We save the account only after you click the verification link."}
+                : "Create your account with an email and password."}
             </p>
           </div>
 
@@ -523,7 +500,7 @@ function AuthScreen({
                   type="button"
                   role="tab"
                   aria-selected={mode === m}
-                  onClick={() => { setMode(m); setError(""); setNotice("") }}
+                  onClick={() => { setMode(m); setError("") }}
                   className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-all ${
                     mode === m
                       ? "bg-obsidian text-on-obsidian shadow-sm"
@@ -565,45 +542,12 @@ function AuthScreen({
                   placeholder={mode === "signup" ? "At least 10 characters" : "Your password"}
                 />
               </label>
-              {mode === "signup" && (
-                <label className="grid gap-1.5">
-                  <span className="text-xs font-semibold uppercase tracking-[.1em] text-muted">Confirm password</span>
-                  <input
-                    type="password"
-                    name="confirm"
-                    autoComplete="new-password"
-                    required
-                    minLength={10}
-                    maxLength={72}
-                    value={confirm}
-                    onChange={e => setConfirm(e.target.value)}
-                    className="auth-input min-h-12 rounded-lg border px-3.5 text-sm text-ink transition-colors placeholder:text-muted/50 focus:outline-none"
-                    placeholder="Same password again"
-                  />
-                </label>
-              )}
-
               {error && (
                 <div className="flex items-start gap-2 rounded-lg border border-vermilion/30 bg-vermilion/10 px-3.5 py-3">
                   <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0 text-vermilion"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
                   <p role="alert" className="text-sm font-medium text-vermilion">{error}</p>
                 </div>
               )}
-              {notice && (
-                <div className="flex items-start gap-2 rounded-lg border border-positive-soft/35 bg-positive-soft/12 px-3.5 py-3">
-                  <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0 text-positive"><path d="m5 12 4 4 10-10"/></svg>
-                  <p role="status" className="text-sm text-ink">{notice}</p>
-                </div>
-              )}
-              {devLink && (
-                <p className="rounded-lg border border-rule bg-paper/60 px-3.5 py-3 text-sm text-muted">
-                  SMTP not configured — dev link:{" "}
-                  <a className="font-semibold text-vermilion underline underline-offset-2" href={devLink}>
-                    Verify email
-                  </a>
-                </p>
-              )}
-
               <button
                 type="submit"
                 disabled={pending || googlePending}
@@ -614,7 +558,7 @@ function AuthScreen({
                     <svg aria-hidden="true" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="animate-spin"><path d="M12 2a10 10 0 0 1 10 10"/></svg>
                     Please wait…
                   </>
-                ) : mode === "signin" ? "Sign in →" : "Send verification link →"}
+                ) : mode === "signin" ? "Sign in →" : "Create account →"}
               </button>
             </form>
 

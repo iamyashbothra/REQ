@@ -3,9 +3,8 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { env } from './env.js'
 import { HttpError } from './httpError.js'
 import { verifyFirebaseIdToken } from './firebaseVerify.js'
-import { sendExistingAccountEmail, sendVerificationEmail } from './mail.js'
 import { User } from './models.js'
-import { PENDING_TTL_SEC, setPreCsrfCookie } from './cookies.js'
+import { setPreCsrfCookie } from './cookies.js'
 import * as store from './redis.js'
 import {
   assertPreCsrf,
@@ -79,20 +78,6 @@ async function publicUser(userId: string): Promise<{ id: string; email: string }
   return { id: userId, email: user.email }
 }
 
-function pendingName(email: string): string {
-  return `pending:${tokenHash(email)}`
-}
-
-function redirectAuth(res: Response, hash: 'verified' | 'verify-error'): void {
-  const url = new URL(env.clientUrl)
-  url.hash = `/${hash}`
-  res.set('Cache-Control', 'no-store')
-  res.redirect(303, url.toString())
-}
-
-const signupMessage =
-  'Check your email for a verification link. Your account is saved only after you open that link.'
-
 router.get('/csrf', asyncRoute(async (_req, res) => {
   const token = randomToken()
   await issuePreCsrf(token)
@@ -108,113 +93,25 @@ router.post('/signup', asyncRoute(async (req, res) => {
   await limit(`signup:email:${tokenHash(email)}`, 5, 60 * 60)
 
   const passwordHash = await bcrypt.hash(password, 12)
-  const existing = await User.findOne({ email }).select('_id').lean()
-  if (existing) {
-    try {
-      if (env.resend || env.smtp) await sendExistingAccountEmail(email)
-      else if (env.isProduction) {
-        throw new HttpError(503, 'Email is not configured yet. Add an email provider configuration.')
-      }
-    } catch (error) {
-      if (error instanceof HttpError) throw error
-      console.error('Mail send failed', error instanceof Error ? error.message.slice(0, 200) : 'Unknown error')
-      throw new HttpError(503, 'Could not send email. Try again in a moment.')
-    }
-    res.json({ ok: true, message: signupMessage })
-    return
-  }
-
-  const token = randomToken()
-  const verifyHash = tokenHash(token)
-  const pendingKey = pendingName(email)
-  const previous = await store.get(pendingKey)
-  if (previous) {
-    try {
-      const parsed = JSON.parse(previous) as { verifyHash?: string }
-      if (parsed.verifyHash && /^[a-f0-9]{64}$/.test(parsed.verifyHash)) {
-        await store.del(`verify:${parsed.verifyHash}`)
-      }
-    } catch {
-      // The old pending record is replaced below.
-    }
-  }
-  await store.setExMany([
-    {
-      name: pendingKey,
-      value: JSON.stringify({ email, passwordHash, verifyHash }),
-      seconds: PENDING_TTL_SEC,
-    },
-    { name: `verify:${verifyHash}`, value: pendingKey, seconds: PENDING_TTL_SEC },
-  ])
-
-  const link = `${env.appUrl}/api/auth/verify?token=${encodeURIComponent(token)}`
+  let user: { id: string; email: string }
   try {
-    if (!env.resend && !env.smtp) {
-      if (env.isProduction) {
-        throw new HttpError(503, 'Email is not configured yet. Add an email provider configuration.')
-      }
-      console.info('SMTP is not configured. Verification link issued for local signup.')
-      res.json({ ok: true, message: signupMessage, devVerificationUrl: link })
-      return
-    }
-    await sendVerificationEmail(email, link)
+    const created = await User.create({ email, passwordHash })
+    user = { id: created.id, email: created.email }
   } catch (error) {
-    await store.del(pendingKey, `verify:${verifyHash}`)
-    if (error instanceof HttpError) throw error
-    console.error('Mail send failed', error instanceof Error ? error.message.slice(0, 200) : 'Unknown error')
-    throw new HttpError(503, 'Could not send the verification email. Try again in a moment.')
+    const duplicate =
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code: number }).code === 11000
+    if (duplicate) {
+      throw new HttpError(409, 'An account with this email already exists. Sign in instead.')
+    }
+    throw error
   }
 
-  res.json({ ok: true, message: signupMessage })
-}))
-
-router.get('/verify', asyncRoute(async (req, res) => {
-  await limit(`verify:ip:${clientIp(req)}`, 30, 60 * 60)
-  const token = req.query.token
-  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{20,200}$/.test(token)) {
-    redirectAuth(res, 'verify-error')
-    return
-  }
-
-  const pendingKey = await store.getdel(`verify:${tokenHash(token)}`)
-  if (!pendingKey || !/^pending:[a-f0-9]{64}$/.test(pendingKey)) {
-    redirectAuth(res, 'verify-error')
-    return
-  }
-  const raw = await store.getdel(pendingKey)
-  if (!raw) {
-    redirectAuth(res, 'verify-error')
-    return
-  }
-
-  let pending: { email?: string; passwordHash?: string }
-  try {
-    pending = JSON.parse(raw) as { email?: string; passwordHash?: string }
-  } catch {
-    redirectAuth(res, 'verify-error')
-    return
-  }
-  if (
-    !pending.email ||
-    !pending.passwordHash ||
-    !/^\$2[aby]\$/.test(pending.passwordHash)
-  ) {
-    redirectAuth(res, 'verify-error')
-    return
-  }
-
-  try {
-    await User.create({
-      email: pending.email,
-      passwordHash: pending.passwordHash,
-      verifiedAt: new Date(),
-    })
-  } catch (error) {
-    const duplicate = typeof error === 'object' && error !== null && 'code' in error && (error as { code: number }).code === 11000
-    if (!duplicate) throw error
-  }
-
-  redirectAuth(res, 'verified')
+  const auth = await createSession(res, user.id)
+  clearPreCsrf(res)
+  res.status(201).json({ user: { id: user.id, email: user.email }, csrfToken: auth.csrfToken })
 }))
 
 router.post('/signin', asyncRoute(async (req, res) => {
@@ -239,10 +136,6 @@ router.post('/signin', asyncRoute(async (req, res) => {
   }
 
   if (!user) {
-    const waiting = await store.exists(pendingName(email))
-    if (waiting) {
-      throw new HttpError(403, 'Verify your email before signing in. Open the link we sent you.')
-    }
     await store.takeSlot(failKey, 8, 15 * 60)
     throw new HttpError(401, 'Invalid email or password.')
   }

@@ -10,12 +10,6 @@ export type ProgressPayload = {
   language: 'en' | 'hi'
 }
 
-export type SignupResult = {
-  ok: boolean
-  message: string
-  devVerificationUrl?: string
-}
-
 let csrfToken: string | null = null
 let refreshInflight: Promise<boolean> | null = null
 
@@ -166,11 +160,13 @@ export function loadSession(): Promise<{ user: SessionUser; csrfToken: string } 
   return sessionInflight
 }
 
-export async function signup(email: string, password: string): Promise<SignupResult> {
-  return request<SignupResult>('/api/auth/signup', {
+export async function signup(email: string, password: string): Promise<{ user: SessionUser }> {
+  const data = await request<{ user: SessionUser; csrfToken: string }>('/api/auth/signup', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   })
+  csrfToken = data.csrfToken
+  return { user: data.user }
 }
 
 export async function signin(email: string, password: string): Promise<{ user: SessionUser }> {
@@ -209,16 +205,4 @@ export async function saveProgress(progress: ProgressPayload): Promise<ProgressP
     method: 'PUT',
     body: JSON.stringify(progress),
   })
-}
-
-export function safeDevLink(url: string | undefined): string | null {
-  if (!url) return null
-  try {
-    const parsed = new URL(url)
-    if (parsed.origin !== window.location.origin) return null
-    if (parsed.pathname !== '/api/auth/verify') return null
-    return parsed.toString()
-  } catch {
-    return null
-  }
 }
