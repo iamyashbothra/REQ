@@ -20,10 +20,44 @@ function transport() {
   })
 }
 
+async function deliverWithResend(
+  to: string,
+  subject: string,
+  text: string,
+  html: string,
+): Promise<void> {
+  if (!env.resend) throw new HttpError(503, 'Email is not configured yet.')
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.resend.apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.resend.from,
+      to: [to],
+      subject,
+      text,
+      html,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  })
+
+  if (!response.ok) {
+    console.error('Resend email API request failed', response.status)
+    throw new HttpError(503, 'Could not send email. Try again in a moment.')
+  }
+}
+
 async function deliver(to: string, subject: string, text: string, html: string): Promise<void> {
+  if (env.resend) {
+    await deliverWithResend(to, subject, text, html)
+    return
+  }
+
   const mailer = transport()
   if (!mailer || !env.smtp?.from) {
-    throw new HttpError(503, 'Email is not configured yet. Add SMTP settings to .env.')
+    throw new HttpError(503, 'Email is not configured yet. Add an email provider configuration.')
   }
   await mailer.sendMail({
     from: env.smtp.from,
